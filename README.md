@@ -456,3 +456,5 @@ This project is licensed under the [MIT License](LICENSE).
 cd NativeLedger
 swiftc Ledger/Core/*.swift Tests/main.swift -o /tmp/ledger-tests && /tmp/ledger-tests
 ```
+
+原生工程位于 `NativeLedger/Ledger.xcodeproj`，采用 SwiftUI、Swift Charts 和 iOS 26 系统玻璃控件；账号、WebDAV 和 AI 凭据使用设备钥匙串。仅在首次迁移时使用一个不可见的 WebKit 实例，从 `capacitor://localhost` 下的 `FinanceDB_v9` 只读导出旧数据，不加载 Web 前端。构建脚本是 `bash NativeLedger/build.sh`，需要 Xcode 26。分支 CI 使用 macOS 15 Intel 运行器。
