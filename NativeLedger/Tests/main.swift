@@ -25,11 +25,11 @@ check(local.book.name == "生活" && local.items.count == 1, "PWA migration")
 let redacted = try JSONEncoder().encode(local)
 check(!String(decoding:redacted,as:UTF8.self).contains("DO-NOT-SHARE"), "credentials leaked")
 let csv = try Exchange.csv(local, entries:local.items)
-FileHandle.standardError.write(csv + Data("\n".utf8))
 var copy = local
 copy.transactions = []
 copy = try Exchange.importCSV(csv, into:copy)
-check(copy.items.first?.note == local.items.first?.note && copy.items.first?.amount == local.items.first?.amount, "quoted CSV")
+check(copy.items.first?.note == local.items.first?.note, "quoted CSV")
+check(copy.items.first?.amount == local.items.first?.amount && local.items.first?.amount == Decimal(string:"5.33"), "decimal CSV")
 try check(Exchange.importCSV(csv,into:copy).items.count == 1, "CSV deduplication")
 check(rejects { _ = try Exchange.importCSV(Data("Category,Amount\nabc,-5".utf8),into:local) }, "bad CSV is atomic")
 local.transactions.append(local.transactions[0])

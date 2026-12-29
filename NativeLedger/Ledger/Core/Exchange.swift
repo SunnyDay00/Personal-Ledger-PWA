@@ -68,6 +68,18 @@ enum Exchange {
             raw[table] = rows
         }
         var value = try JSONDecoder().decode(Snapshot.self, from: JSONSerialization.data(withJSONObject: raw))
+        // D1 REAL and Foundation NSNumber can round-trip 5.33 as 5.3300000000000001.
+        // Quantize only monetary columns. Units and FX rates have independent precision.
+        for index in value.transactions.indices {
+            var item = value.transactions[index]
+            item.amount = item.amount.rounded()
+            item.tradeFeeAmount = item.tradeFeeAmount?.rounded()
+            item.tradeGrossAmount = item.tradeGrossAmount?.rounded()
+            item.originalAmount = item.originalAmount?.rounded()
+            item.originalGrossAmount = item.originalGrossAmount?.rounded()
+            item.tradeQuantity = item.tradeQuantity?.rounded(10)
+            value.transactions[index] = item
+        }
         try validate(value)
         value.selectValidBook()
         return value
