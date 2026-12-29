@@ -1,0 +1,52 @@
+// !$*UTF8*$!
+{
+    archiveVersion = 1;
+    classes = {};
+    objectVersion = 77;
+    objects = {
+        100000000000000000000001 = {
+            isa = PBXProject;
+            attributes = { BuildIndependentTargetsInParallel = YES; LastUpgradeCheck = 2600; };
+            buildConfigurationList = 100000000000000000000010;
+            compatibilityVersion = "Xcode 16.0";
+            developmentRegion = "zh-Hans";
+            knownRegions = ("zh-Hans",en,Base);
+            mainGroup = 100000000000000000000002;
+            productRefGroup = 100000000000000000000004;
+            projectDirPath = "";
+            projectRoot = "";
+            targets = (100000000000000000000006);
+        };
+        100000000000000000000002 = {
+            isa = PBXGroup;
+            children = (100000000000000000000003,100000000000000000000004,100000000000000000000016);
+            sourceTree = "<group>";
+        };
+        100000000000000000000003 = { isa = PBXFileSystemSynchronizedRootGroup; path = Ledger; sourceTree = "<group>"; };
+        100000000000000000000004 = { isa = PBXGroup; children = (100000000000000000000005); name = Products; sourceTree = "<group>"; };
+        100000000000000000000005 = { isa = PBXFileReference; explicitFileType = wrapper.application; path = Ledger.app; sourceTree = BUILT_PRODUCTS_DIR; };
+        100000000000000000000006 = {
+            isa = PBXNativeTarget;
+            buildConfigurationList = 100000000000000000000011;
+            buildPhases = (100000000000000000000007,100000000000000000000008,100000000000000000000009);
+            buildRules = ();
+            dependencies = ();
+            fileSystemSynchronizedGroups = (100000000000000000000003);
+            name = Ledger;
+            productName = Ledger;
+            productReference = 100000000000000000000005;
+            productType = "com.apple.product-type.application";
+        };
+        100000000000000000000007 = { isa = PBXSourcesBuildPhase; buildActionMask = 2147483647; files = (); runOnlyForDeploymentPostprocessing = 0; };
+        100000000000000000000008 = { isa = PBXFrameworksBuildPhase; buildActionMask = 2147483647; files = (); runOnlyForDeploymentPostprocessing = 0; };
+        100000000000000000000009 = { isa = PBXResourcesBuildPhase; buildActionMask = 2147483647; files = (); runOnlyForDeploymentPostprocessing = 0; };
+        100000000000000000000010 = { isa = XCConfigurationList; buildConfigurations = (100000000000000000000012,100000000000000000000013); defaultConfigurationIsVisible = 0; defaultConfigurationName = Release; };
+        100000000000000000000011 = { isa = XCConfigurationList; buildConfigurations = (100000000000000000000014,100000000000000000000015); defaultConfigurationIsVisible = 0; defaultConfigurationName = Release; };
+        100000000000000000000012 = { isa = XCBuildConfiguration; buildSettings = { SDKROOT = iphoneos; IPHONEOS_DEPLOYMENT_TARGET = 26.0; SWIFT_OPTIMIZATION_LEVEL = "-Onone"; SWIFT_ACTIVE_COMPILATION_CONDITIONS = DEBUG; }; name = Debug; };
+        100000000000000000000013 = { isa = XCBuildConfiguration; buildSettings = { SDKROOT = iphoneos; IPHONEOS_DEPLOYMENT_TARGET = 26.0; SWIFT_COMPILATION_MODE = wholemodule; VALIDATE_PRODUCT = YES; }; name = Release; };
+        100000000000000000000016 = { isa = PBXFileReference; lastKnownFileType = text.xcconfig; path = Ledger.xcconfig; sourceTree = "<group>"; };
+        100000000000000000000014 = { isa = XCBuildConfiguration; baseConfigurationReference = 100000000000000000000016; buildSettings = {}; name = Debug; };
+        100000000000000000000015 = { isa = XCBuildConfiguration; baseConfigurationReference = 100000000000000000000016; buildSettings = {}; name = Release; };
+    };
+    rootObject = 100000000000000000000001;
+}
