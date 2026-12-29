@@ -1,0 +1,206 @@
+import LedgerCore
+import Observation
+import SwiftUI
+import UIKit
+
+public enum LedgerTab: String { case home, stats, ledgers, settings }
+public enum LedgerPage { case onboarding, statistics, assistant, ledgers, settings }
+public enum LedgerOverlay {
+    case add(LedgerEntryType)
+    case edit(Fields)
+    case budget, search, syncLog
+    case images([String])
+}
+
+public struct LedgerSyncStatus: Sendable {
+    public var online = true
+    public var syncing = false
+    public var error: String?
+    public init() {}
+}
+
+@MainActor @Observable public final class LedgerHomeModel {
+    private let database: LedgerDatabase
+    private let feedback = HomeFeedback()
+    private var revision = 0
+    private(set) var input: HomeInput?
+    private(set) var book: HomeBook?
+    private(set) var timeline: HomeProjection?
+    private(set) var query = HomeQuery()
+    private(set) var assistant = false
+    private(set) var assistantMounted = false
+    private(set) var saving = false
+    private(set) var undoRows: [Fields] = []
+    private(set) var undoToken: UUID?
+    private(set) var jumpID: String?
+    var jumpToken = UUID()
+    var errorMessage: String?
+    public private(set) var tab: LedgerTab = .home
+    public var overlay: LedgerOverlay?
+    public var assistantKeyboardVisible = false
+    public var syncStatus = LedgerSyncStatus()
+    public var currentLedgerID: String? { book?.id }
+    public var period: LedgerMath.Period { query.period }
+    public var date: Date { query.date }
+    public var showingAssistant: Bool { tab == .stats && assistant }
+    var settings: Fields { input?.settings ?? [:] }
+    var themeMode: String { settings["themeMode"]?.string ?? "auto" }
+    var tint: UIColor {
+        let hex = book?.theme ?? ""
+        let rgb = hex.hasPrefix("#") && hex.count == 7 ? Int(hex.dropFirst(), radix: 16) : nil
+        return UIColor(rgb: rgb ?? 0x007aff)
+    }
+
+    public init(database: LedgerDatabase) { self.database = database }
+
+    public func refresh() async {
+        revision += 1
+        let current = revision
+        do {
+            let next = try await database.homeInput()
+            guard current == revision else { return }
+            let target = next.books.first { $0.recordID == book?.id } ?? next.selectedBook
+            if let target {
+                try install(target, in: next)
+            } else {
+                book = nil
+                timeline = nil
+            }
+            if input == nil { assistant = next.preferences["personal-ledger-stats-mode"] == "ai" }
+            input = next
+        } catch {
+            if current == revision { report(error) }
+        }
+    }
+
+    private func install(_ target: Fields, in data: HomeInput) throws {
+        let next = try HomeBook(target, in: data)
+        var request = query
+        if let preferred = next.preferredPeriod, book?.preferredPeriod != preferred {
+            request.period = preferred
+        }
+        let projection = try HomeProjection(book: next, query: request)
+        book = next
+        query = request
+        timeline = projection
+    }
+
+    func changeQuery(_ change: (inout HomeQuery) -> Void) {
+        guard let book else { return }
+        var next = query
+        change(&next)
+        do {
+            timeline = try HomeProjection(book: book, query: next)
+            query = next
+        } catch { report(error) }
+    }
+
+    public func setPeriod(_ period: LedgerMath.Period, date: Date) {
+        changeQuery {
+            $0.period = period
+            $0.date = date
+        }
+    }
+
+    private func remember(_ choice: LedgerDatabase.NavigationPreference) {
+        Task {
+            do { try await database.remember(choice) } catch { report(error) }
+        }
+    }
+
+    @discardableResult public func switchBook(_ id: String) -> Bool {
+        guard let input, let target = input.books.first(where: { $0.recordID == id }) else { return false }
+        do {
+            try install(target, in: input)
+            remember(.ledger(id))
+            return true
+        } catch {
+            report(error)
+            return false
+        }
+    }
+
+    public func select(_ next: LedgerTab) {
+        if next != tab { play(.click, haptic: .light) }
+        if next != .stats { assistantKeyboardVisible = false }
+        if next == .stats && assistant { assistantMounted = true }
+        if next == .home && tab != .home {
+            changeQuery {
+                $0 = HomeQuery(date: $0.date, period: book?.preferredPeriod ?? $0.period)
+            }
+        }
+        tab = next
+    }
+
+    func selectAssistant(_ enabled: Bool) {
+        assistant = enabled
+        assistantMounted = enabled
+        assistantKeyboardVisible = false
+        remember(.assistant(enabled))
+        tab = .stats
+    }
+
+    public func openTransactionOnHome(_ row: Fields) {
+        guard let id = row["ledgerId"]?.string, let ms = row["date"]?.millis, switchBook(id) else { return }
+        overlay = nil
+        select(.home)
+        changeQuery {
+            $0.date = Date(ms: ms)
+            $0.type = nil
+        }
+        jumpID = row.recordID
+        jumpToken = UUID()
+    }
+
+    func consumeJump() -> String? {
+        defer { jumpID = nil }
+        return jumpID
+    }
+
+    func play(_ sound: HomeFeedback.Sound, haptic: HomeFeedback.Haptic? = nil) {
+        feedback.play(sound, haptic: haptic, settings: settings)
+    }
+
+    func expireUndo(_ token: UUID) {
+        guard token == undoToken else { return }
+        undoToken = nil
+        undoRows = []
+    }
+
+    func update(_ originals: [Fields], changes: Fields) async -> Bool {
+        guard !saving, !originals.isEmpty, !changes.isEmpty else { return false }
+        saving = true
+        defer { saving = false }
+        do {
+            let updated = try await database.updateExistingTransactions(
+                originals, changes: changes, at: Date.now.ms)
+            switch changes["isDeleted"] {
+            case .bool(true):
+                undoRows = updated
+                undoToken = UUID()
+                play(.delete, haptic: .light)
+            case .bool(false):
+                undoRows = []
+                undoToken = nil
+                play(.undo)
+            default:
+                play(.success, haptic: .success)
+            }
+            await refresh()
+            return true
+        } catch {
+            report(error)
+            if error as? LedgerFailure == .sourceChanged { await refresh() }
+            return false
+        }
+    }
+
+    private func report(_ error: Error) {
+        switch error as? LedgerFailure {
+        case .sourceChanged: errorMessage = "账目已变更，请重新选择。"
+        case .incompleteInventory: errorMessage = "操作会影响已分配的买入记录，请先检查相关卖出记录。"
+        case .invalidRecord: errorMessage = "请检查账本、分类和账目类型是否一致。"
+        default: errorMessage = "本机账本读写失败，请重试。"
+        }
+    }
+}

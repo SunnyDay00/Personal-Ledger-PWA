@@ -164,3 +164,30 @@ import Testing
     let occurrences = try Schedule.occurrences(rule, now: 1_711_929_600_000, zone: utc)
     #expect(occurrences.map(\.id) == ["auto_r_20240229", "auto_r_20240331"])
 }
+
+@Test @MainActor func navigationAndGuardedUndo() async throws {
+    let folder = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+    defer { try? FileManager.default.removeItem(at: folder) }
+    let db = try LedgerDatabase(directory: folder, testKey: SymmetricKey(size: .bits256))
+    let report = try await db.stage(from: Fixture())
+    try await db.activate(report)
+    let before = try await db.rows(.syncQueue)
+    try await db.remember(.ledger("l"))
+    try await db.remember(.assistant(true))
+    let device = try await db.rows(.preferences)
+    let after = try await db.rows(.syncQueue)
+    #expect(device.contains(["key": .string("lastLedgerId"), "value": .string("l")]))
+    #expect(device.contains(["key": .string("personal-ledger-stats-mode"), "value": .string("ai")]))
+    #expect(before == after)
+    let shown = try await db.rows(.transactions)
+    let deleted = try await db.updateExistingTransactions(shown, changes: ["isDeleted": .bool(true)], at: 50)
+    #expect(deleted.first?["isDeleted"] == .bool(true))
+    let restored = try await db.updateExistingTransactions(deleted, changes: ["isDeleted": .bool(false)], at: 51)
+    #expect(restored.first?["attachments"] == shown.first?["attachments"])
+    do {
+        _ = try await db.updateExistingTransactions(shown, changes: ["note": .string("stale")], at: 52)
+        Issue.record("A stale edit must be rejected")
+    } catch LedgerFailure.sourceChanged {}
+    let final = try await db.rows(.transactions)
+    #expect(final == restored)
+}

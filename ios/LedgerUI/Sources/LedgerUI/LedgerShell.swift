@@ -1,0 +1,118 @@
+import LedgerCore
+import SwiftUI
+
+/// The parent supplies actual destinations. There are no substitute pages or extra tabs.
+public struct LedgerShell<Page: View, Overlay: View>: View {
+    @Bindable private var model: LedgerHomeModel
+    private let page: (LedgerPage) -> Page
+    private let overlay: (LedgerOverlay) -> Overlay
+    @State private var selection = HomeSelection()
+
+    public init(
+        model: LedgerHomeModel, @ViewBuilder page: @escaping (LedgerPage) -> Page,
+        @ViewBuilder overlay: @escaping (LedgerOverlay) -> Overlay
+    ) {
+        self.model = model
+        self.page = page
+        self.overlay = overlay
+    }
+
+    public var body: some View {
+        GeometryReader { geometry in
+            let safe = geometry.safeAreaInsets
+            ZStack {
+                Color.page.ignoresSafeArea()
+                if model.input != nil {
+                    if model.settings["isFirstRun"]?.flag == true || model.book == nil {
+                        page(.onboarding)
+                    } else if let book = model.book, let timeline = model.timeline {
+                        content(book: book, timeline: timeline, safe: safe)
+                        bottomBar(book: book, width: geometry.size.width)
+                        if model.tab == .home && selection.active {
+                            HomeBatchView(model: model, selection: $selection, book: book, safe: safe)
+                                .ignoresSafeArea(.container, edges: .vertical)
+                        }
+                    }
+                }
+                if let overlayRoute = model.overlay { overlay(overlayRoute) }
+                if let token = model.undoToken { undoToast(token) }
+            }
+            .buttonStyle(.plain)
+            .foregroundStyle(Color.ink)
+            .tint(Color(uiColor: model.tint))
+        }
+        .preferredColorScheme(model.themeMode == "dark" ? .dark : (model.themeMode == "light" ? .light : nil))
+        .task { await model.refresh() }
+        .onChange(of: model.tab) { _, tab in if tab != .home { selection = HomeSelection() } }
+        .onChange(of: model.currentLedgerID) { _, _ in selection = HomeSelection() }
+        .alert(
+            model.errorMessage ?? "",
+            isPresented: Binding(
+                get: { model.errorMessage != nil },
+                set: { if !$0 { model.errorMessage = nil } })
+        ) {
+            Button("确定") { model.errorMessage = nil }
+        }
+    }
+
+    @ViewBuilder private func content(book: HomeBook, timeline: HomeProjection, safe: EdgeInsets) -> some View {
+        switch model.tab {
+        case .home:
+            HomeView(model: model, selection: $selection, book: book, timeline: timeline, safe: safe)
+                .ignoresSafeArea(.container, edges: .vertical)
+        case .stats:
+            if !model.assistant { page(.statistics) }
+        case .ledgers: page(.ledgers)
+        case .settings: page(.settings)
+        }
+        if model.assistantMounted {
+            page(.assistant)
+                .opacity(model.showingAssistant ? 1 : 0)
+                .allowsHitTesting(model.showingAssistant)
+                .accessibilityHidden(!model.showingAssistant)
+        }
+    }
+
+    private func bottomBar(book: HomeBook, width: CGFloat) -> some View {
+        let hidden: Bool
+        switch model.overlay {
+        case .add, .search, .budget: hidden = true
+        default: hidden = model.assistantKeyboardVisible
+        }
+        // The parent geometry is safe-area width. Only the bottom anchor uses the host edge.
+        return NativeBottomBar(
+            model: model, selectedTab: model.tab, assistant: model.assistant,
+            trading: book.trading, visible: !hidden, themeMode: model.themeMode, tint: model.tint
+        )
+        .frame(width: min(440, max(0, width - 32)), height: 64)
+        .allowsHitTesting(!hidden)
+        .padding(.bottom, 24)
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottom)
+        .ignoresSafeArea(.container, edges: .bottom)
+    }
+
+    private func undoToast(_ token: UUID) -> some View {
+        HStack {
+            Text("已删除，撤回？").font(.system(size: 14, weight: .medium))
+                .foregroundStyle(Color.pair(0xffffff, 0))
+            Spacer()
+            Button("撤销") {
+                let rows = model.undoRows
+                Task { _ = await model.update(rows, changes: ["isDeleted": .bool(false)]) }
+            }
+            .font(.system(size: 14, weight: .bold))
+            .foregroundStyle(Color(uiColor: model.tint))
+            .padding(.horizontal, 8).frame(height: 28)
+        }
+        .padding(.horizontal, 16).padding(.vertical, 12)
+        .background(Color.pair(0x27272a, 0xf4f4f5).opacity(0.9))
+        .background(.ultraThinMaterial).clipShape(RoundedRectangle(cornerRadius: 16))
+        .shadow(color: .black.opacity(0.1), radius: 8, y: 5)
+        .padding(.horizontal, 16).padding(.bottom, 80)
+        .frame(maxHeight: .infinity, alignment: .bottom)
+        .task(id: token) {
+            do { try await Task.sleep(for: .seconds(4)) } catch { return }
+            model.expireUndo(token)
+        }
+    }
+}

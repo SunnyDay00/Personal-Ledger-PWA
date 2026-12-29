@@ -42,6 +42,10 @@ public enum LedgerMath {
         public fileprivate(set) var lots: [String: [Lot]] = [:]
         public fileprivate(set) var cost: Decimal = 0
         public fileprivate(set) var profit: Decimal = 0
+        /// The legacy summary counts even partially matched sales.
+        public fileprivate(set) var realizedBySale: [String: Decimal] = [:]
+        /// A sale with insufficient stock shows “-” in the original transaction list.
+        public fileprivate(set) var saleProfits: [String: Decimal] = [:]
         public fileprivate(set) var missing: Set<String> = []
     }
 
@@ -142,6 +146,10 @@ public enum LedgerMath {
                 }
             }
             result.lots[category] = lots
+            result.realizedBySale[id] = amount - rounded(cost)
+            if matched >= quantity {
+                result.saleProfits[id] = rounded(amount - rounded(cost))
+            }
             if (item["date"]?.millis ?? 0) >= from {
                 result.cost += rounded(cost)
                 result.profit += amount - rounded(cost)
