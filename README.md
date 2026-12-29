@@ -1,3 +1,13 @@
+# 个人记账本 · iOS 26 原生重构分支
+
+当前分支从 `main` 的 `983da94` 开始。原生开发目标仅包括 iPhone 和 iPad，沿用原应用的 `com.personal.ledger.pwa` 标识和 `personalledger` URL Scheme。保留原版页面结构、入口与交互。
+
+第三阶段的 [LedgerCore](ios/LedgerCore/README.md) 是独立的本机 Swift 包，包含原版数据只读提取、加密暂存、验收后切换、记账规则和原账号协议字段映射。当前没有接入旧应用启动路径。旧工程及其构建工作流仍产生原版应用。不要使用下面的历史构建步骤验证新包。
+
+本分支不调整已部署的 Worker、服务端表结构、对象键名或备份格式。原版源码及以下说明保留作历史行为和协议的核对依据。重签安装可能改变应用标识，请保留旧安装和本机数据，避免卸载、退出账号或清空数据。
+
+---
+
 # Personal Ledger PWA
 
 Personal Ledger PWA is a privacy-friendly, local-first, self-hostable personal bookkeeping PWA.
