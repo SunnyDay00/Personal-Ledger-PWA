@@ -10,6 +10,7 @@ let package = Package(
         .target(
             name: "LedgerUI", dependencies: ["LedgerCore"],
             resources: [.copy("Resources/Lucide.json"), .copy("Resources/Lucide-LICENSE.txt")]),
-        .testTarget(name: "LedgerUITests", dependencies: ["LedgerUI", "LedgerCore"]),
+        .testTarget(
+            name: "LedgerUITests", dependencies: ["LedgerUI", "LedgerCore"], resources: [.process("Resources")]),
     ]
 )

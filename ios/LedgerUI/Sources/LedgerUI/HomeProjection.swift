@@ -49,13 +49,12 @@ struct HomeBudget {
     let status: LedgerMath.Summary.BudgetState
 
     init(settings: Fields, period: Period, summary: LedgerMath.Summary) {
-        let target = settings["targets"]?.object?[period.rawValue]?.object
-        let fallback: Decimal = period == .week ? 1000 : (period == .month ? 5000 : 60000)
-        limit = target?["expense"]?.number ?? fallback
+        let budget = LedgerBudget(settings)
+        limit = budget.amount(period, .expense)
         left = limit - summary.expense
         let ratio = limit > 0 ? summary.expense / limit : 0
         progress = min(1, max(0, NSDecimalNumber(decimal: ratio).doubleValue))
-        status = summary.budget(limit: limit, threshold: settings["notifyThreshold"]?.number ?? 80)
+        status = summary.budget(limit: limit, threshold: budget.threshold)
     }
 }
 

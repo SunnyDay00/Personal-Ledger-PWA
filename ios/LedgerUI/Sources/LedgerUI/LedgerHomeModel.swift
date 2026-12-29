@@ -36,7 +36,17 @@ public struct LedgerSyncStatus: Sendable {
     var jumpToken = UUID()
     var errorMessage: String?
     public private(set) var tab: LedgerTab = .home
-    public var overlay: LedgerOverlay?
+    private(set) var routes = HomeRoutes()
+    public var overlay: LedgerOverlay? {
+        get { routes.presented }
+        set { routes.show(newValue) }
+    }
+    @ObservationIgnored private var budgetWrite: Task<Void, Never>?
+    @ObservationIgnored private var historyWrite: Task<Void, Never>?
+    @ObservationIgnored private var budgetSerial = 0
+    @ObservationIgnored private var historySerial = 0
+    private(set) var budget = LedgerBudget(nil)
+    private(set) var history: [String] = []
     public var assistantKeyboardVisible = false
     public var syncStatus = LedgerSyncStatus()
     public var currentLedgerID: String? { book?.id }
@@ -57,8 +67,16 @@ public struct LedgerSyncStatus: Sendable {
         revision += 1
         let current = revision
         do {
-            let next = try await database.homeInput()
-            guard current == revision else { return }
+            var next: HomeInput
+            repeat {
+                let budgetVersion = budgetSerial
+                let historyVersion = historySerial
+                await budgetWrite?.value
+                await historyWrite?.value
+                next = try await database.homeInput()
+                guard current == revision else { return }
+                if budgetVersion == budgetSerial && historyVersion == historySerial { break }
+            } while true
             let target = next.books.first { $0.recordID == book?.id } ?? next.selectedBook
             if let target {
                 try install(target, in: next)
@@ -68,6 +86,8 @@ public struct LedgerSyncStatus: Sendable {
             }
             if input == nil { assistant = next.preferences["personal-ledger-stats-mode"] == "ai" }
             input = next
+            budget = LedgerBudget(next.settings["budget"]?.object)
+            history = next.history
         } catch {
             if current == revision { report(error) }
         }
@@ -142,7 +162,7 @@ public struct LedgerSyncStatus: Sendable {
 
     public func openTransactionOnHome(_ row: Fields) {
         guard let id = row["ledgerId"]?.string, let ms = row["date"]?.millis, switchBook(id) else { return }
-        overlay = nil
+        routes = HomeRoutes()
         select(.home)
         changeQuery {
             $0.date = Date(ms: ms)
@@ -193,6 +213,77 @@ public struct LedgerSyncStatus: Sendable {
             if error as? LedgerFailure == .sourceChanged { await refresh() }
             return false
         }
+    }
+
+    // Controls update immediately. Serialize actor calls so a slow write cannot
+    // overwrite a later keystroke, a clear, or an edit made just before dismissal.
+    func changeBudget(_ edit: LedgerBudget.Edit) {
+        var next = budget
+        do { try next.apply(edit) } catch {
+            report(error)
+            return
+        }
+        guard next != budget else { return }
+        acceptBudget(next)
+        budgetSerial += 1
+        let serial = budgetSerial
+        let previous = budgetWrite
+        budgetWrite = Task {
+            await previous?.value
+            do {
+                let stored = try await database.updateBudget(edit, at: Date.now.ms)
+                if serial == budgetSerial {
+                    if stored != budget { acceptBudget(stored) }
+                    let count = try await database.rows(.syncQueue).count
+                    if serial == budgetSerial { input?.queued = count }
+                }
+            } catch {
+                report(error)
+                if serial == budgetSerial, let stored = try? await database.localSettings() {
+                    if serial == budgetSerial { acceptBudget(LedgerBudget(stored["budget"]?.object)) }
+                }
+            }
+        }
+    }
+
+    private func acceptBudget(_ value: LedgerBudget) {
+        let old = book?.preferredPeriod
+        budget = value
+        input?.settings["budget"] = .object(value.fields)
+        guard book?.trading == false else { return }
+        book?.budget = value.enabled ? value.fields : nil
+        changeQuery { request in
+            if value.enabled && old != value.display { request.period = value.display }
+        }
+    }
+
+    func rememberSearch(_ term: String?) {
+        if let term {
+            let text = term.trimmingCharacters(in: .whitespacesAndNewlines)
+            guard !text.isEmpty, history.first != text else { return }
+            history = [text] + Array(history.filter { $0 != text }.prefix(9))
+        } else {
+            history = []
+        }
+        historySerial += 1
+        let serial = historySerial
+        let previous = historyWrite
+        historyWrite = Task {
+            await previous?.value
+            do {
+                let saved = try await database.updateSearchHistory(term)
+                if serial == historySerial { history = saved }
+            } catch {
+                errorMessage = "搜索历史保存失败，请检查本机存储空间。"
+                if let stored = try? await database.localSettings(), serial == historySerial {
+                    history = stored["searchHistory"]?.array?.compactMap(\.string) ?? []
+                }
+            }
+        }
+    }
+
+    func attachment(_ key: String) async throws -> Data? {
+        try await database.attachment(key: key)
     }
 
     private func report(_ error: Error) {

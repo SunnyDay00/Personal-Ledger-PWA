@@ -15,9 +15,12 @@ extension Date {
 }
 
 struct HomeInput: Sendable {
+    let generation = UUID()
     var books: [Fields]
     var categories: [Fields]
     var rows: [Fields]
+    var groups: [Fields] = []
+    var history: [String] = []
     var settings: Fields = [:]
     var preferences: [String: String] = [:]
     var loggedIn = false
@@ -67,6 +70,10 @@ extension LedgerDatabase {
                 let b = $1["date"]?.millis ?? 0
                 return a == b ? $0.recordID > $1.recordID : a > b
             },
+            groups: rows(.categoryGroups).filter(\.isLive).sorted {
+                ($0["order"]?.number ?? 0) < ($1["order"]?.number ?? 0)
+            },
+            history: settings["searchHistory"]?.array?.compactMap(\.string) ?? [],
             settings: settings.filter { allowed.contains($0.key) }, preferences: device, loggedIn: loggedIn,
             queued: rows(.syncQueue).count,
             lastFailure: failed ? (log?["message"]?.string ?? "请查看同步日志") : nil)
@@ -149,7 +156,7 @@ struct HomeBook: Sendable {
     let byID: [String: Fields]
     let rows: [Fields]
     let money: LedgerMoney
-    let budget: Fields?
+    var budget: Fields?
     let details: [String: TradeDetail]
     let realized: [String: Decimal]
 

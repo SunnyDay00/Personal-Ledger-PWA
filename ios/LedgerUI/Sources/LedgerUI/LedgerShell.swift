@@ -34,9 +34,11 @@ public struct LedgerShell<Page: View, Overlay: View>: View {
                         }
                     }
                 }
-                if let overlayRoute = model.overlay { overlay(overlayRoute) }
+                homeOverlays
                 if let token = model.undoToken { undoToast(token) }
             }
+            .animation(.easeOut(duration: 0.3), value: model.routes.hidesBar)
+            .animation(.easeOut(duration: 0.2), value: model.routes.viewingImages)
             .buttonStyle(.plain)
             .foregroundStyle(Color.ink)
             .tint(Color(uiColor: model.tint))
@@ -73,12 +75,25 @@ public struct LedgerShell<Page: View, Overlay: View>: View {
         }
     }
 
-    private func bottomBar(book: HomeBook, width: CGFloat) -> some View {
-        let hidden: Bool
-        switch model.overlay {
-        case .add, .search, .budget: hidden = true
-        default: hidden = model.assistantKeyboardVisible
+    @ViewBuilder private var homeOverlays: some View {
+        if model.routes.searchVisible, let book = model.book, let input = model.input {
+            SearchView(model: model, book: book, input: input)
+                .allowsHitTesting(!model.routes.searchCovered)
+                .accessibilityHidden(model.routes.searchCovered)
+                .transition(.move(edge: .bottom))
         }
+        if case .budget = model.overlay, let book = model.book {
+            BudgetView(model: model, money: book.money).transition(.move(edge: .bottom))
+        }
+        if case .images(let keys) = model.overlay {
+            AttachmentViewer(keys: keys, load: model.attachment, close: { model.overlay = nil })
+                .transition(.opacity)
+        }
+        if let route = model.routes.hostOverlay { overlay(route) }
+    }
+
+    private func bottomBar(book: HomeBook, width: CGFloat) -> some View {
+        let hidden = model.routes.hidesBar || model.assistantKeyboardVisible
         // The parent geometry is safe-area width. Only the bottom anchor uses the host edge.
         return NativeBottomBar(
             model: model, selectedTab: model.tab, assistant: model.assistant,

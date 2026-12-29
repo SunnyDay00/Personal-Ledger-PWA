@@ -1,0 +1,177 @@
+{
+  "ledgers": [
+    {
+      "id": "life",
+      "name": "个人生活",
+      "themeColor": "#007AFF",
+      "displayCurrency": "CNY",
+      "ledgerType": "accounting"
+    },
+    {
+      "id": "trade",
+      "name": "买卖本",
+      "themeColor": "#007AFF",
+      "displayCurrency": "CNY",
+      "ledgerType": "trading"
+    }
+  ],
+  "categories": [
+    {
+      "id": "food",
+      "name": "餐饮",
+      "ledgerId": "life",
+      "icon": "Utensils",
+      "type": "expense",
+      "order": 0
+    },
+    {
+      "id": "bus",
+      "name": "公交",
+      "ledgerId": "life",
+      "icon": "Bus",
+      "type": "expense",
+      "order": 1
+    },
+    {
+      "id": "work",
+      "name": "工资",
+      "ledgerId": "life",
+      "icon": "Wallet",
+      "type": "income",
+      "order": 2
+    },
+    {
+      "id": "goods",
+      "name": "商品",
+      "ledgerId": "trade",
+      "icon": "Boxes",
+      "type": "trade",
+      "order": 3
+    }
+  ],
+  "categoryGroups": [
+    {
+      "id": "daily",
+      "name": "日常",
+      "ledgerId": "life",
+      "order": 0,
+      "categoryIds": [
+        "food",
+        "bus"
+      ]
+    }
+  ],
+  "transactions": [
+    {
+      "id": "coffee",
+      "ledgerId": "life",
+      "categoryId": "food",
+      "type": "expense",
+      "amount": 12.5,
+      "date": 1791691200000,
+      "createdAt": 1791691200000,
+      "updatedAt": 1791691200000,
+      "note": "咖啡",
+      "isDeleted": false,
+      "attachments": [
+        "review-icon"
+      ]
+    },
+    {
+      "id": "travel",
+      "ledgerId": "life",
+      "categoryId": "bus",
+      "type": "expense",
+      "amount": 17.5,
+      "date": 1791604800000,
+      "createdAt": 1791604800000,
+      "updatedAt": 1791604800000,
+      "note": "通勤",
+      "isDeleted": false
+    },
+    {
+      "id": "salary",
+      "ledgerId": "life",
+      "categoryId": "work",
+      "type": "income",
+      "amount": 100,
+      "date": 1791432000000,
+      "createdAt": 1791432000000,
+      "updatedAt": 1791432000000,
+      "note": "收入",
+      "isDeleted": false
+    },
+    {
+      "id": "buy",
+      "ledgerId": "trade",
+      "categoryId": "goods",
+      "type": "expense",
+      "amount": 202,
+      "date": 1791518400000,
+      "createdAt": 1791518400000,
+      "updatedAt": 1791518400000,
+      "note": "进货",
+      "isDeleted": false,
+      "tradeQuantity": 2,
+      "tradeAction": "buy",
+      "tradeGrossAmount": 200,
+      "tradeFeeRate": 1,
+      "tradeFeeAmount": 2
+    },
+    {
+      "id": "sale",
+      "ledgerId": "trade",
+      "categoryId": "goods",
+      "type": "income",
+      "amount": 127.4,
+      "date": 1791691200000,
+      "createdAt": 1791691200000,
+      "updatedAt": 1791691200000,
+      "note": "售出",
+      "isDeleted": false,
+      "tradeQuantity": 1,
+      "tradeAction": "sell",
+      "tradeGrossAmount": 130,
+      "tradeFeeRate": 2,
+      "tradeFeeAmount": 2.6,
+      "tradeAllocations": [
+        {
+          "buyTransactionId": "buy",
+          "quantity": 1
+        }
+      ]
+    }
+  ],
+  "settings": [
+    {
+      "key": "main",
+      "value": {
+        "themeMode": "auto",
+        "authMode": "guest",
+        "isFirstRun": false,
+        "enableSound": false,
+        "enableHaptics": false,
+        "enableAnimations": false,
+        "budget": {
+          "enabled": true,
+          "displayType": "month",
+          "notifyThreshold": 80,
+          "targets": {
+            "week": {
+              "expense": 1000,
+              "income": 0
+            },
+            "month": {
+              "expense": 35,
+              "income": 0
+            },
+            "year": {
+              "expense": 60000,
+              "income": 0
+            }
+          }
+        }
+      }
+    }
+  ]
+}

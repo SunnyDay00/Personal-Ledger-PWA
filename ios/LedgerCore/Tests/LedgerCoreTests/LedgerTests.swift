@@ -191,3 +191,58 @@ import Testing
     let final = try await db.rows(.transactions)
     #expect(final == restored)
 }
+
+@Test func changingOneBudgetTargetKeepsAllOtherFields() throws {
+    var budget = LedgerBudget([
+        "future": .string("keep"),
+        "targets": .object(["month": .object(["income": .number(123), "future": .bool(true)])]),
+    ])
+    try budget.apply(.enabled(true))
+    try budget.apply(.display(.year))
+    try budget.apply(.amount(.month, .expense, Decimal(45678) / 100))
+    try budget.apply(.threshold(95))
+    #expect(budget.enabled && budget.display == .year && budget.threshold == 95)
+    #expect(budget.amount(.month, .income) == 123)
+    #expect(budget.amount(.month, .expense) == Decimal(45678) / 100)
+    #expect(budget.amount(.week, .expense) == 1000 && budget.amount(.year, .expense) == 60000)
+    #expect(budget.fields["future"] == .string("keep"))
+    #expect(budget.fields["targets"]?.object?["month"]?.object?["future"] == .bool(true))
+    for invalid in [45, 52, 101] {
+        do {
+            try budget.apply(.threshold(invalid))
+            Issue.record("Out-of-range or off-step threshold")
+        } catch LedgerFailure.invalidRecord {}
+    }
+}
+
+@Test @MainActor func historyAndLocalImagesDoNotScheduleAccountWork() async throws {
+    let folder = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+    defer { try? FileManager.default.removeItem(at: folder) }
+    let key = SymmetricKey(size: .bits256)
+    let db = try LedgerDatabase(directory: folder, testKey: key)
+    let report = try await db.stage(from: Fixture())
+    try await db.activate(report)
+    let before = try await db.rows(.syncQueue)
+    for i in 0..<12 { _ = try await db.updateSearchHistory("词\(i)") }
+    let terms = try await db.updateSearchHistory(" 词7 ")
+    #expect(terms.count == 10 && terms.first == "词7" && Set(terms).count == 10)
+    _ = try await db.updateSearchHistory(nil)
+    let reopened = try LedgerDatabase(directory: folder, testKey: key)
+    let settings = try await reopened.localSettings()
+    #expect(settings["searchHistory"] == .array([]))
+    let never: @Sendable (URLRequest) async throws -> ImageDownload = { _ in throw LedgerFailure.unavailable }
+    let local = try await reopened.attachment(key: "pending", load: never)
+    let missing = try await reopened.attachment(key: "remote", load: never)
+    #expect(local == Data([11, 22, 33]) && missing == nil)
+    let after = try await reopened.rows(.syncQueue)
+    #expect(before == after)
+}
+
+@Test func imageRequestUsesOriginalReadEndpoint() throws {
+    let request = try LedgerDatabase.imageRequest(key: "folder/one #1", token: "fixture")
+    #expect(request.httpMethod == "GET")
+    #expect(request.url?.host == "sync.sssr.edu.kg")
+    #expect(request.url?.path(percentEncoded: false) == "/image/folder/one #1")
+    #expect(request.value(forHTTPHeaderField: "Authorization") == "Bearer fixture")
+    #expect(request.httpBody == nil && request.url?.query == nil)
+}

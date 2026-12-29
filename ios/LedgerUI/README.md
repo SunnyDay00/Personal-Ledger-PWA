@@ -11,13 +11,30 @@
 | `HomeView.tsx`、`utils.ts`、`services/ledgerUtils.ts` | `HomeData`、`HomeProjection`、`HomeDay` | 从本机读取账本、分类、流水及已缓存汇率。筛选只影响列表和每日小计。日期正序为最新在上，金额排序跨日。卖出利润按交易时间核算，买入行的已卖数量按全部明确分配累计。 |
 | `HomeView.tsx`、`ui/Toast.tsx`、`services/feedback.ts` | `HomeBatchView`、`LedgerHomeModel`、`HomeFeedback` | 行内删除，批量确认，分类前 15 项五列，昨天／今天／明天和备注，4 秒撤销，回到流水后高亮 2.2 秒。切账本时清空多选，避免修改其他账本的记录。 |
 | `components/ui/Icon.tsx`、`constants.ts`、`index.css` | `OriginalStyle`、`Resources/Lucide.json` | 依据项目锁定版本的 Lucide 几何数据绘制 246 个名称和别名，覆盖 13 组 176 个分类图标。资源随附上游许可。 |
+| `components/BudgetModal.tsx` | `BudgetView`、`LedgerBudget` | 首页显示周期和正在修改的目标周期相互独立。原版默认编辑月目标，有效输入即时保存，清空后失焦为 0。取消、完成均关闭且保留改动。按缓存汇率显示和换回人民币。 |
+| `components/SearchModal.tsx`、`services/searchHistory.ts` | `SearchView`、`SearchControls`、`SearchQuery` | 关键词、日期、类型、金额、图片、账本范围、分类及分类组。输入法组词期间暂停记忆，提交、清除输入、关闭或停止输入 650 毫秒时记忆，去重后最多 10 条。 |
+| `components/ImagePreview.tsx`、`services/imageService.ts` | `AttachmentViewer`、`AttachmentReader` | 加载、失败、等比显示、前后循环和关闭。按原顺序跳过失败项，页码分母按原始键数。保留搜索页上下文。 |
 
 ## 接入边界
 
-- 应用在完成本机迁移核对并激活数据库后，创建并持有 `LedgerHomeModel(database:)`。把该实例传入 `LedgerShell(model:page:overlay:)`。本包没有迁移启动、自动激活或网络请求。
-- 页面构造器需提供首启、统计、AI、账本和设置。弹层构造器需提供新增、编辑、预算、搜索、同步日志和图片预览。当前保留这些入口与参数，未实现对应目标页面。后续由宿主提供联网和同步状态，完成外部变更后调用 `refresh()`。当前没有启动同步服务。
-- 本机偏好只更新原有两个键。账目操作使用 `LedgerCore` 的本机事务与原格式待同步队列。提交和撤销前复核原记录。记录若已变更则拒绝旧操作。服务端表、对象键、API、旧版工程和工作流未变。
-- 原生玻璃保留在原位置。原页其他模糊背景使用 SwiftUI 系统材质。实际模糊、字体、窄屏、深浅色、屏幕旋转、手势与键盘遮挡仍需逐项对照原版。批量操作层放在底栏上方，局部弹层与底栏的层级尚待原机核对。
+- 应用在完成本机迁移核对并激活数据库后创建并持有 `LedgerHomeModel(database:)`，传给 `LedgerShell(model:page:overlay:)`。首页直接处理预算、搜索和图片。首启、统计、AI、账本、设置页面，以及新增、编辑和同步日志弹层，仍需由宿主提供。搜索点行会传原记录给编辑入口，关闭时回到原搜索。编辑页尚未实现。
+- 有效预算输入按顺序写入本机设置和原有待同步队列。账本选择、统计模式、搜索历史仅写设备偏好。搜索的日期边界沿用原版日期字符串的 UTC 零点，行内日期按本地时区显示。金额筛选严格比较本位币原值，结果按各自账本币种显示。原版金额条件和账本范围会激活筛选，但不计入数字徽标。
+- 浏览附件先读待传原图和缓存。仅在缺少本机图片且原账号会话有效时按已有接口读取，返回数据不覆盖并发保存的本机原图。原服务端接口、存储方式、对象键及账号同步协议未变。此阶段未连接真实服务。
+- 原生玻璃保留在原位置。原页其他模糊背景使用 SwiftUI 系统材质。批量操作层位于底栏上方。字体、模糊、弹层层级、日期选择器、键盘、窄屏和 iPad 旋转仍需实际对照。
+
+## 首页验收入口
+
+`Tests/LedgerUITests/HomeReview.swift` 内的 `HomeReview.testHomeAndOverlaysOnDevice` 供后续获准构建时使用。它要求有前台窗口的 iOS 26 测试宿主，缺少窗口时跳过。测试将 `HomeReview.json` 和仓库原有小图标载入临时加密库，走正式迁移、账本模型、SwiftUI 首页和 UIKit 底栏。样本只随测试目标提供，不使用真实账号。
+
+| 顺序 | 场景 | 核对内容 |
+| --- | --- | --- |
+| 01、02 | 普通本浅色、深色 | 2026 年 10 月，收入 100，支出 30，结余 70，预算剩余 5，进度橙色。 |
+| 03 | 预算设置 | 标题、取消与完成、首页周期、目标周期、支出预算和收入目标、阈值。 |
+| 04 | 搜索 | 空输入时展示咖啡和通勤两条本机历史。 |
+| 05 | 从搜索打开图片 | 图片、页码与关闭按钮，关闭后搜索仍在。 |
+| 06 | 买卖本 | 卖出 127.40，买入 202，利润 26.40，无预算卡，底栏实例不变。 |
+
+测试运行后将窗口图片作为 XCTest 附件保存。与原版比对时使用同一设备、字号、账本和日期。窗口截图无法代替真机的动态玻璃和手势核对。当前没有执行此测试，没有截图或视觉验收结论。
 
 ## 离线核对
 
@@ -26,6 +43,7 @@
 ```sh
 python3 ios/LedgerUI/Verification/check_parity.py
 python3 ios/LedgerUI/Verification/icons.py
+python3 ios/LedgerUI/Verification/check_home_overlays.py
 ```
 
-初次核对通过 6 项源码比较及矢量资源比对。另有 11 项 LedgerCore 数据与存储离线检查通过。Swift Testing 用例已编写，未运行。以上结果不能证明 Swift 类型检查、原机视觉或升级已通过。
+通过 6 项首页与底栏对照、7 项弹层与样本核对、11 项 LedgerCore 数据与存储检查，另已比对矢量资源。Swift Testing 和 XCTest 用例均未运行。以上结果不能证明 Swift 类型检查、原机视觉或升级已通过。
