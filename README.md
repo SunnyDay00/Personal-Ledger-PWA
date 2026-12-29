@@ -445,3 +445,14 @@ Please read [CONTRIBUTING.md](CONTRIBUTING.md) before opening issues or pull req
 ## License
 
 This project is licensed under the [MIT License](LICENSE).
+
+## 原生 iOS 26 分支
+
+`codex/ios-native-liquid-glass` 在 `NativeLedger/` 中独立开发 SwiftUI 版本，沿用 `com.personal.ledger.pwa`。Web、Android、旧版 Capacitor 及其构建流程保持独立。这个分支的 **Native Ledger iOS 26** 工作流使用 Xcode 26 运行核心回归测试并构建未签名 IPA。开发版请先备份，勿直接覆盖唯一一份生产数据。
+
+在安装了 Swift 6.1 或以上的环境中，可独立运行原生核心测试：
+
+```sh
+cd NativeLedger
+swiftc Ledger/Core/*.swift Tests/main.swift -o /tmp/ledger-tests && /tmp/ledger-tests
+```

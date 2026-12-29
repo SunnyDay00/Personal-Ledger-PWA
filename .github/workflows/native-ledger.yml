@@ -1,0 +1,37 @@
+name: Native Ledger iOS 26
+on:
+  push:
+    branches: [codex/ios-native-liquid-glass]
+    paths: ['NativeLedger/**', '.github/workflows/native-ledger.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  native:
+    runs-on: macos-latest
+    timeout-minutes: 20
+    defaults:
+      run:
+        working-directory: NativeLedger
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Select Xcode 26
+        uses: maxim-lobanov/setup-xcode@v1
+        with:
+          xcode-version: '26'
+      - name: Check ledger logic and compatibility
+        run: |
+          xcrun swiftc Ledger/Core/*.swift Tests/main.swift -o "$RUNNER_TEMP/check"
+          "$RUNNER_TEMP/check"
+      - name: Build and verify unsigned device IPA
+        if: hashFiles('NativeLedger/Ledger.xcodeproj/project.pbxproj') != ''
+        run: bash build.sh
+      - uses: actions/upload-artifact@v4
+        if: hashFiles('NativeLedger/Ledger.xcodeproj/project.pbxproj') != ''
+        with:
+          name: Personal-Ledger-Native-unsigned
+          path: NativeLedger/Personal-Ledger-Native-unsigned.ipa
+          if-no-files-found: error
+          retention-days: 14
