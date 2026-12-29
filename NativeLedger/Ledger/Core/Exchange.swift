@@ -10,6 +10,17 @@ enum Exchange {
         func unique<T: Identifiable>(_ rows: [T]) throws where T.ID == String {
             guard Set(rows.map(\.id)).count == rows.count, rows.allSatisfy({ !$0.id.isEmpty }) else { throw LedgerError("数据包含重复或空编号，已停止导入") }
         }
+        let limit: Stamp = 253_402_300_800_000
+        func timestamps<T:Record>(_ rows:[T]) -> Bool {
+            rows.allSatisfy { (0..<limit).contains($0.updatedAt ?? 0) }
+        }
+        guard timestamps(value.ledgers), timestamps(value.categories), timestamps(value.categoryGroups),
+              timestamps(value.transactions), (0..<limit).contains(value.settings.settingsUpdatedAt ?? 0),
+              (0..<limit).contains(value.settings.lastBackupTime ?? 0),
+              value.ledgers.allSatisfy({ (0..<limit).contains($0.createdAt) }),
+              (value.settings.autoRecords ?? []).allSatisfy({ ["daily","weekly","monthly"].contains($0.schedule.kind) }) else {
+            throw LedgerError("无效的时间戳或自动记账周期")
+        }
         try unique(value.ledgers)
         try unique(value.categories)
         try unique(value.transactions)

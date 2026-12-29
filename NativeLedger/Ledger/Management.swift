@@ -291,7 +291,7 @@ struct CategoryEditor:View {
     func save() {
         var cat = existing ?? Category(ledgerId:s.book.id,name:name,type:initial,isCustom:true,order:s.data.labels.count)
         cat.name = name.trimmed
-        cat.icon = icon
+        if existing?.symbol != icon { cat.icon = icon }
         if initial == "trade" {
             guard let b = buy.number, let f = sell.number, b < 100, f < 100 else { s.error = "费率需在 0 至 100% 之间"; return }
             cat.buyCurrency = buyCode

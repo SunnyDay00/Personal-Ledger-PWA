@@ -262,13 +262,26 @@ struct Snapshot: Codable, Equatable {
     }
     mutating func transfer(_ source: Category, to target: Category) throws {
         guard source.id != target.id, source.type == target.type, source.ledgerId == target.ledgerId,
-              source.card == target.card, target.active else { throw LedgerError("请选择同类型的目标分类") }
-        for i in transactions.indices where transactions[i].categoryId == source.id {
+              source.card == target.card, source.active, target.active, source.ledgerId == currentLedgerId else { throw LedgerError("请选择同类型的目标分类") }
+        for i in transactions.indices where transactions[i].ledgerId == currentLedgerId && transactions[i].categoryId == source.id {
             transactions[i].categoryId = target.id
             transactions[i].touch()
         }
         var rules = settings.autoRecords ?? []
-        for i in rules.indices where rules[i].categoryId == source.id { rules[i].categoryId = target.id }
+        for i in rules.indices where rules[i].ledgerId == currentLedgerId && rules[i].categoryId == source.id {
+            rules[i].categoryId = target.id
+            rules[i].updatedAt = nowMS()
+        }
+        if var notes = settings.categoryNotes, let previous = notes.removeValue(forKey:source.id) {
+            var combined = notes[target.id] ?? []
+            for note in previous where !combined.contains(note) { combined.append(note) }
+            notes[target.id] = Array(combined.prefix(10))
+            settings.categoryNotes = notes
+        }
+        if !groups.contains(where: { $0.categoryIds.contains(target.id) }),
+           let index = categoryGroups.firstIndex(where: { $0.active && $0.ledgerId == currentLedgerId && $0.categoryIds.contains(source.id) }) {
+            categoryGroups[index].categoryIds.append(target.id)
+        }
         settings.autoRecords = rules
         removeCategory(source.id)
     }

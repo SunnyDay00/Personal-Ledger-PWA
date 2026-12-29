@@ -120,6 +120,9 @@ struct LegacyExtras: Decodable {
                 try Exchange.validate(restored.snapshot)
                 device = restored
                 secrets = try Vault.read()
+                if let preferred = restored.snapshot.settings.defaultLedgerId, restored.snapshot.books.contains(where: { $0.id == preferred }) {
+                    device.snapshot.currentLedgerId = preferred
+                }
             } else {
                 var fresh = DeviceData()
                 var credentials = Secrets()
@@ -183,7 +186,7 @@ struct LegacyExtras: Decodable {
             if !label.isEmpty { next.logs.insert(Event(details:label),at:0) }
             let previous = data
             try persist(next)
-            if undo { undoData = previous }
+            if undo { undoData = previous } else if sync { undoData = nil }
             if sync { queueSync() }
             return true
         } catch { self.error = error.localizedDescription; return false }
@@ -192,7 +195,9 @@ struct LegacyExtras: Decodable {
         var next = device
         try change(&next)
         if !label.isEmpty { next.logs.insert(Event(details:label),at:0) }
+        let changed = next.snapshot != data
         try persist(next)
+        if changed { undoData = nil }
     }
     func pref<T>(_ path: WritableKeyPath<Preferences,T?>, _ fallback:T) -> Binding<T> {
         Binding(get:{ self.settings[keyPath:path] ?? fallback },set:{ value in
@@ -385,12 +390,12 @@ struct LegacyExtras: Decodable {
         if !(settings.autoRecords ?? []).isEmpty {
             edit("",undo:false) { _ = $0.runRules(through:Date()) }
         }
-        let age = nowMS() - (settings.lastBackupTime ?? 0)
-        let canBackup = device.davAuto && age >= Int64(max(1,settings.backupIntervalDays ?? 7)) * 86_400_000
+        let age = nowMS() - max(0, settings.lastBackupTime ?? 0)
+        let canBackup = device.davAuto && age >= Int64(min(60,max(1,settings.backupIntervalDays ?? 7))) * 86_400_000
         if canBackup && Date().timeIntervalSince(lastAttempt) > 3600 {
             lastAttempt = Date()
             perform { try await self.davBackup() }
-        } else if device.autoSync && secrets.session != nil && nowMS() - (device.lastSync ?? 0) >= Int64(max(10,settings.versionCheckIntervalFg ?? 60)) * 1000 {
+        } else if device.autoSync && secrets.session != nil && nowMS() - (device.lastSync ?? 0) >= Int64(min(3600,max(10,settings.versionCheckIntervalFg ?? 60))) * 1000 {
             perform { try await self.sync(upload:true) }
         }
     }

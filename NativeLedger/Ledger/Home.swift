@@ -14,6 +14,8 @@ struct HomeView: View {
     @AppStorage("masked") private var masked = false
     var body: some View {
         NavigationStack {
+            let byDay = grouped
+            let sortedDays = byDay.keys.sorted { ascending ? $0 < $1 : $0 > $1 }
             List {
                 Section {
                     RangeBar()
@@ -26,8 +28,8 @@ struct HomeView: View {
                     ContentUnavailableView("本\(s.period.title)还没有记录",systemImage:"tray",description:Text("轻点下方的「记一笔」录入收支。"))
                         .listRowBackground(Color.clear)
                 } else {
-                    ForEach(days,id:\.self) { date in
-                        let rows = grouped[date] ?? []
+                    ForEach(sortedDays,id:\.self) { date in
+                        let rows = byDay[date] ?? []
                         Section {
                             ForEach(rows.sorted(by:ordered)) { entry in
                                 Button {
@@ -70,6 +72,8 @@ struct HomeView: View {
             .listSectionSpacing(14)
             .contentMargins(.bottom,76,for:.scrollContent)
             .navigationBarTitleDisplayMode(.inline)
+            .animation(s.settings.enableAnimations == false ? nil : .snappy, value:s.anchor)
+            .animation(s.settings.enableAnimations == false ? nil : .snappy, value:s.period)
             .toolbar {
                 ToolbarItem(placement:.topBarLeading) { BookMenu() }
                 ToolbarItem(placement:.topBarTrailing) {
@@ -85,7 +89,7 @@ struct HomeView: View {
                         }
                         Button("预算目标",systemImage:"target") { budget = true }
                         if s.secrets.session != nil {
-                            Button("立即同步",systemImage:"arrow.triangle.2.circlepath") { s.perform { try await s.sync(upload:true) } }
+                            Button("拉取云端更新",systemImage:"arrow.down.circle") { s.perform { try await s.sync(upload:false) } }
                         }
                     } label: { Image(systemName:"ellipsis") }
                 }
@@ -105,7 +109,6 @@ struct HomeView: View {
         }
     }
     var grouped: [Date:[Entry]] { Dictionary(grouping:s.rows) { Period.calendar.startOfDay(for:$0.time) } }
-    var days: [Date] { grouped.keys.sorted { ascending ? $0 < $1 : $0 > $1 } }
     func ordered(_ a:Entry,_ b:Entry) -> Bool {
         if amountSort != 0 && a.amount != b.amount { return amountSort == 1 ? a.amount > b.amount : a.amount < b.amount }
         return ascending ? a.date < b.date : a.date > b.date
@@ -211,9 +214,10 @@ struct SearchView: View {
         let end = Period.calendar.startOfDay(for:to).addingTimeInterval(1)
         let next = Period.calendar.date(byAdding:.day,value:1,to:Period.calendar.startOfDay(for:to)) ?? end
         let lower = minAmount.number ?? 0, upper = maxAmount.number ?? Decimal.greatestFiniteMagnitude
+        let liveBooks = Set(s.data.books.map(\.id))
         return (all ? s.data.transactions.live : s.data.items).filter { item in
             let text = "\(names[item.categoryId] ?? "") \(item.note) \(item.amount.text)"
-            return (type.isEmpty || item.type == type) && (query.trimmed.isEmpty || text.localizedCaseInsensitiveContains(query.trimmed))
+            return liveBooks.contains(item.ledgerId) && (type.isEmpty || item.type == type) && (query.trimmed.isEmpty || text.localizedCaseInsensitiveContains(query.trimmed))
                 && item.amount >= lower && item.amount <= upper && (!dates || (item.time >= Period.calendar.startOfDay(for:from) && item.time < next))
         }.sorted { $0.date > $1.date }
     }

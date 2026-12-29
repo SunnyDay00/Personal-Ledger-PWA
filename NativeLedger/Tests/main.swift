@@ -79,4 +79,17 @@ duplicate.date = 3
 let stock = Inventory([buy,sell,duplicate])
 check(stock.invalid == ["sell2"] && stock.available.first?.keys.first?.id == "b","duplicate key sale")
 check(!Network.validKey("../secret") && Network.validKey(uid()),"media key safety")
+var transfer = copy
+let target = Category(id:"target",ledgerId:"L",name:"饮食",type:"expense")
+transfer.categories.put(target)
+transfer.settings.categoryNotes = ["c":["拿铁","面包"],"target":["面包"]]
+transfer.saveGroup(CategoryGroup(ledgerId:"L",name:"餐饮",categoryIds:["c"]))
+try transfer.transfer(transfer.categories[0],to:target)
+check(transfer.groups[0].categoryIds == ["target"],"group ownership follows category")
+check(transfer.settings.categoryNotes?["target"] == ["面包","拿铁"],"notes follow category")
+check(transfer.settings.autoRecords?.first?.categoryId == "target","rule follows category")
+check(transfer.items.allSatisfy { $0.categoryId == "target" },"all transactions transferred")
+var fractional = buy
+try fractional.price(unit:1,quantity:3,fee:Decimal(string:"0.4")!,currency:"CNY",rate:1)
+check(Lot(buy:fractional,remaining:3,keys:[]).unitCost == 1,"PWA per-unit fee rounding")
 print("Passed \(assertions) native ledger assertions")

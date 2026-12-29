@@ -26,12 +26,19 @@ jobs:
           xcrun swiftc Ledger/Core/*.swift Tests/main.swift -o "$RUNNER_TEMP/check"
           "$RUNNER_TEMP/check"
       - name: Build and verify unsigned device IPA
-        if: hashFiles('NativeLedger/Ledger.xcodeproj/project.pbxproj') != ''
         run: bash build.sh
       - uses: actions/upload-artifact@v4
-        if: hashFiles('NativeLedger/Ledger.xcodeproj/project.pbxproj') != ''
         with:
           name: Personal-Ledger-Native-unsigned
           path: NativeLedger/Personal-Ledger-Native-unsigned.ipa
           if-no-files-found: error
           retention-days: 14
+      - name: Verify upgrade from a synthetic offline Capacitor database
+        run: bash Tests/smoke.sh
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: Native-Simulator
+          path: ${{ runner.temp }}/screens/*.png
+          if-no-files-found: ignore
+          retention-days: 7

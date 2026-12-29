@@ -5,7 +5,16 @@ struct Lot: Identifiable {
     var remaining: Decimal
     var keys: [CardKey]
     var id: String { buy.id }
-    var unitCost: Decimal { buy.amount / (buy.tradeQuantity ?? 1) }
+    var unitCost: Decimal {
+        let quantity = buy.tradeQuantity ?? 1
+        guard quantity > 0 else { return 0 }
+        let gross = buy.tradeGrossAmount ?? buy.amount
+        let unit = gross / quantity
+        // Match services/ledgerUtils.ts: fees are rounded per unit before lot allocation.
+        if let rate = buy.tradeFeeRate, rate > 0 { return unit + (unit * rate / 100).rounded() }
+        let fee = buy.tradeFeeAmount ?? max(0,buy.amount - gross)
+        return unit + (fee / quantity).rounded()
+    }
 }
 
 struct Inventory {
@@ -137,7 +146,7 @@ extension Snapshot {
                 case "weekly":
                     guard (rule.schedule.weekdays ?? [1]).contains(cal.component(.weekday, from: day) - 1) else { continue }
                 case "daily": break
-                default: break
+                default: continue
                 }
                 let parts = cal.dateComponents([.year,.month,.day], from: day)
                 let suffix = String(format: "%04d%02d%02d", parts.year ?? 0, parts.month ?? 0, parts.day ?? 0)

@@ -28,6 +28,11 @@ struct SettingsView:View {
                     NavigationLink { Appearance() } label: { Label("外观与反馈",systemImage:"paintpalette") }
                 }
                 Section("数据与隐私") {
+                    let days = s.settings.backupReminderDays ?? 7
+                    let last = s.settings.lastBackupTime ?? s.data.books.first?.createdAt ?? nowMS()
+                    if days > 0 && days <= 365 && nowMS() - last > Stamp(days) * 86_400_000 {
+                        Label("超过 \(days) 天未备份，请及时导出账本",systemImage:"exclamationmark.triangle").foregroundStyle(.orange)
+                    }
                     NavigationLink { DataView() } label: { Label("导入、导出与 WebDAV",systemImage:"externaldrive") }
                     NavigationLink { AISettings() } label: { Label("助手设置",systemImage:"sparkles") }
                     NavigationLink {
