@@ -86,7 +86,7 @@ enum Exchange {
             var row = try object(item)
             row["Time"] = formatter.string(from:item.time)
             row["Category"] = cat?.name
-            row["Amount"] = item.amount.text
+            row["Amount"] = item.amount.rounded().text
             row["Type"] = book?.trading == true ? (item.income ? "卖出" : "买入") : (item.income ? "收入" : "支出")
             row["Note"] = item.note
             row["Ledger"] = book?.name
@@ -145,7 +145,7 @@ enum Exchange {
         var ids = Set(value.transactions.map(\.id))
         for (i, fields) in lines.dropFirst().enumerated() {
             let error = LedgerError("无法导入 CSV 第 \(i+2) 条，请检查金额、日期、类型和列数")
-            guard fields.count == lines[0].count else { throw error }
+            guard fields.count == lines[0].count else { throw LedgerError("CSV 列数与标题不一致") }
             let row = Dictionary(uniqueKeysWithValues: zip(lines[0],fields))
             func get(_ key: String) -> String? { row[key].flatMap { $0.isEmpty ? nil : $0 } }
             func array<T:Decodable>(_ key: String) throws -> [T]? {
@@ -155,10 +155,12 @@ enum Exchange {
             let id = get("id") ?? uid()
             guard ids.insert(id).inserted else { continue }
             let target = restore ? (get("ledgerId") ?? "") : value.currentLedgerId
-            guard let book = value.ledgers.first(where: { $0.id == target }),
+            guard let book = value.ledgers.first(where: { $0.id == target }) else { throw LedgerError("请选择有效账本") }
+            guard
                   let date = get("dateTs").flatMap(Stamp.init) ?? formatter.date(from:row["Time"] ?? "")?.ms,
-                  let amount = get("Amount")?.number,
-                  let label = get("Category") else { throw error }
+                  let amount = get("Amount")?.number else { throw LedgerError("金额或日期格式有误") }
+            guard
+                  let label = get("Category") else { throw LedgerError("缺少分类") }
             let type = get("rawType") ?? (["收入","卖出"].contains(row["Type"]) ? "income" : "expense")
             guard ["income","expense"].contains(type), (get("ledgerType") == "trading") == book.trading else { throw error }
             let kind = book.trading ? "trade" : type

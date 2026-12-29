@@ -25,6 +25,7 @@ check(local.book.name == "生活" && local.items.count == 1, "PWA migration")
 let redacted = try JSONEncoder().encode(local)
 check(!String(decoding:redacted,as:UTF8.self).contains("DO-NOT-SHARE"), "credentials leaked")
 let csv = try Exchange.csv(local, entries:local.items)
+FileHandle.standardError.write(csv + Data("\n".utf8))
 var copy = local
 copy.transactions = []
 copy = try Exchange.importCSV(csv, into:copy)
