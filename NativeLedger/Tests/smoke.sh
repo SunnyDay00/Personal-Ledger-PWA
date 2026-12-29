@@ -11,31 +11,35 @@ if [[ -z "$runtime" ]]; then
 fi
 device=$(xcrun simctl create LedgerMigration com.apple.CoreSimulator.SimDeviceType.iPhone-16-Pro "$runtime")
 trap 'xcrun simctl delete "$device"; rm -rf "$work"' EXIT
-xcrun simctl boot "$device"
+mkdir -p "$RUNNER_TEMP/screens"
 bundle=com.personal.ledger.pwa
 mkdir -p "$work/Seed/Ledger"
 cp -R Ledger.xcodeproj Ledger.xcconfig "$work/Seed/"
 cp -R Ledger/Assets.xcassets Tests/LegacySeed.swift "$work/Seed/Ledger/"
 build() {
   xcodebuild -quiet -project "$1/Ledger.xcodeproj" -scheme Ledger -configuration Debug \
-      -destination "platform=iOS Simulator,id=$device" -derivedDataPath "$work/$2" build
+      -destination 'generic/platform=iOS Simulator' ARCHS=x86_64 ONLY_ACTIVE_ARCH=NO -derivedDataPath "$work/$2" build
 }
 build "$work/Seed" LegacyBuild
+build "$PWD" NativeBuild
 xcrun simctl bootstatus "$device" -b
 xcrun simctl install "$device" "$work/LegacyBuild/Build/Products/Debug-iphonesimulator/Ledger.app"
 xcrun simctl launch "$device" "$bundle"
 container=$(xcrun simctl get_app_container "$device" "$bundle" data)
-for i in {1..45}; do [[ -f "$container/Documents/seeded" ]] && break; sleep 1; done
-test -f "$container/Documents/seeded"
-build "$PWD" NativeBuild
+for i in {1..120}; do [[ -f "$container/Documents/seeded" || -f "$container/Documents/seed-error" ]] && break; sleep 1; done
+if [[ ! -f "$container/Documents/seeded" ]]; then
+  xcrun simctl io "$device" screenshot "$RUNNER_TEMP/screens/seed-failure.png"
+  cat "$container/Documents/seed-error" || true
+  exit 1
+fi
 xcrun simctl terminate "$device" "$bundle"
 xcrun simctl install "$device" "$work/NativeBuild/Build/Products/Debug-iphonesimulator/Ledger.app"
 container=$(xcrun simctl get_app_container "$device" "$bundle" data)
 test -f "$container/Documents/seeded"
 xcrun simctl launch "$device" "$bundle" -AppleLanguages '(zh-Hans)' -AppleLocale zh_CN
 folder="$container/Library/Application Support/NativeLedger"
-for i in {1..45}; do [[ -f "$folder/ledger.json" ]] && break; sleep 1; done
-mkdir -p "$RUNNER_TEMP/screens"
+for i in {1..120}; do [[ -f "$folder/ledger.json" ]] && break; sleep 1; done
+sleep 4
 xcrun simctl io "$device" screenshot "$RUNNER_TEMP/screens/migration.png"
 python3 - "$folder" <<'PY'
 import json,pathlib,sys
@@ -53,7 +57,7 @@ xcrun simctl terminate "$device" "$bundle"
 xcrun simctl launch "$device" "$bundle" -AppleLanguages '(zh-Hans)' -AppleLocale zh_CN
 for mode in light dark; do
   xcrun simctl ui "$device" appearance "$mode"
-  sleep 4
+  sleep 9
   xcrun simctl io "$device" screenshot "$RUNNER_TEMP/screens/$mode.png"
 done
 xcrun simctl terminate "$device" "$bundle"

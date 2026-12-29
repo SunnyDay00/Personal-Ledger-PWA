@@ -47,7 +47,7 @@ struct SettingsView:View {
                         Button("清空本机账本",role:.destructive) { reset = true }
                     }
                 }
-                Section { LabeledContent("原生版本",value:"8.0.0 (24)") }
+                Section { LabeledContent("原生版本",value:"8.0.0 (25)") }
             }.navigationTitle("设置")
                 .sheet(isPresented:$budget) { BudgetView().ledgerAlert(s) }
                 .confirmationDialog("清空本机原生版的全部数据？此操作不可撤销。",isPresented:$reset,titleVisibility:.visible) {

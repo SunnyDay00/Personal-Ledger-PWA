@@ -1,7 +1,7 @@
 PRODUCT_BUNDLE_IDENTIFIER = com.personal.ledger.pwa
 PRODUCT_NAME = Ledger
 MARKETING_VERSION = 8.0.0
-CURRENT_PROJECT_VERSION = 24
+CURRENT_PROJECT_VERSION = 25
 TARGETED_DEVICE_FAMILY = 1,2
 SWIFT_VERSION = 5.0
 CODE_SIGN_STYLE = Automatic
@@ -13,3 +13,6 @@ INFOPLIST_KEY_UIApplicationSceneManifest_Generation = YES
 INFOPLIST_KEY_UIApplicationSupportsIndirectInputEvents = YES
 INFOPLIST_KEY_UISupportedInterfaceOrientations = UIInterfaceOrientationPortrait UIInterfaceOrientationLandscapeLeft UIInterfaceOrientationLandscapeRight
 INFOPLIST_KEY_UISupportedInterfaceOrientations_iPad = UIInterfaceOrientationPortrait UIInterfaceOrientationPortraitUpsideDown UIInterfaceOrientationLandscapeLeft UIInterfaceOrientationLandscapeRight
+
+ALWAYS_SEARCH_USER_PATHS = NO
+SWIFT_TREAT_WARNINGS_AS_ERRORS = YES

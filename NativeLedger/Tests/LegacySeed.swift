@@ -56,11 +56,15 @@ struct WriterView: UIViewRepresentable {
         db.close();
         return 'ok';
         """#
-        Task {
+        webView.callAsyncJavaScript(code,arguments:[:],in:nil,in:.page,completionHandler: { result in
+            let folder = URL.documentsDirectory
             do {
-                guard let flag = try await webView.callAsyncJavaScript(code,arguments:[:],in:nil,in:.page) as? String, flag == "ok" else { return }
-                try Data("ok".utf8).write(to:URL.documentsDirectory.appending(path:"seeded"))
-            } catch { print(error) }
-        }
+                let value = try result.get()
+                guard (value as? String) == "ok" else { throw URLError(.cannotParseResponse) }
+                try Data("ok".utf8).write(to:folder.appending(path:"seeded"))
+            } catch {
+                try? Data(error.localizedDescription.utf8).write(to:folder.appending(path:"seed-error"))
+            }
+        })
     }
 }

@@ -33,7 +33,7 @@ final class LegacyReader: NSObject, WKURLSchemeHandler, WKNavigationDelegate {
             waiting = pending
             view.load(URLRequest(url:URL(string:"capacitor://localhost/")!))
             Task { [weak self] in
-                try? await Task.sleep(for:.seconds(12))
+                try? await Task.sleep(for:.seconds(60))
                 self?.finish(URLError(.timedOut))
             }
         }
@@ -80,8 +80,20 @@ final class LegacyReader: NSObject, WKURLSchemeHandler, WKNavigationDelegate {
             return JSON.stringify(result);
         } finally { db.close(); }
         """#
-        guard let text = try await view.callAsyncJavaScript(script,arguments:[:],in:nil,in:.page) as? String else {
-            throw LedgerError("旧版数据库读取中断，请重试或从备份导入。")
+        // Select the result-bearing overload explicitly. In Swift 5 the optional
+        // callback overload otherwise returns Void and an "as? String" always fails.
+        let text: String = try await withCheckedThrowingContinuation { pending in
+            view.callAsyncJavaScript(script, arguments:[:], in:nil, in:.page, completionHandler: { result in
+                switch result {
+                case .success(let value):
+                    guard let string = value as? String else {
+                        pending.resume(throwing:LedgerError("旧版数据库读取中断，请重试或从备份导入。"))
+                        return
+                    }
+                    pending.resume(returning:string)
+                case .failure(let error): pending.resume(throwing:error)
+                }
+            })
         }
         return text.isEmpty ? nil : Data(text.utf8)
     }
