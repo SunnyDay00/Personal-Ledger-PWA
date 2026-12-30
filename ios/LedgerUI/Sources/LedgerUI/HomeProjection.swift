@@ -60,6 +60,8 @@ struct HomeBudget {
 
 struct HomeProjection {
     let title: String
+    let interval: Range<Int64>
+    let periodRows: [Fields]
     let income: Decimal
     let expense: Decimal
     let third: Decimal
@@ -85,6 +87,8 @@ struct HomeProjection {
             guard let date = row["date"]?.millis else { return false }
             return range.contains(date)
         }
+        interval = range
+        periodRows = rows
         let totals = try LedgerMath.summary(rows, ledgerID: book.id, period: range)
         income = totals.income
         expense = totals.expense

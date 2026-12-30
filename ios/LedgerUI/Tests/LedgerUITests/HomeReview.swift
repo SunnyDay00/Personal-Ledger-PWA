@@ -127,6 +127,58 @@ final class HomeReview: XCTestCase {
         try await record("11-编辑附件与键盘", window, model)
         model.overlay = nil
         XCTAssertEqual(model.input?.rows, rows)
+        try await recordStatistics(window, model)
+        XCTAssertTrue(Self.find("native-bottom-bar-home", in: window) === button)
+        XCTAssertEqual(model.input?.rows, rows)
+    }
+
+    @MainActor private func recordStatistics(_ window: UIWindow, _ model: LedgerHomeModel) async throws {
+        model.select(.stats)
+        let book = try XCTUnwrap(model.book)
+        let timeline = try XCTUnwrap(model.timeline)
+        let report = StatsProjection(book: book, timeline: timeline, period: model.period)
+        XCTAssertEqual(report.balance, 70)
+        try await record("12-统计支出占比", window, model)
+        let categories = report.slices(.expense, .category)
+        let food = try XCTUnwrap(categories.firstIndex { $0.id == "food" })
+        model.stats.open(categories[food], at: food)
+        try await record("13-餐饮分类明细", window, model)
+        model.stats.detail = nil
+        model.stats.grouping = .group
+        let daily = try XCTUnwrap(report.slices(.expense, .group).first)
+        XCTAssertEqual(daily.amount, 30)
+        window.overrideUserInterfaceStyle = .dark
+        model.stats.open(daily, at: 0)
+        try await record("14-日常分组明细深色", window, model)
+        model.stats.detail = nil
+        model.stats.chart = .bar
+        try await record("15-月支出柱图深色", window, model)
+        window.overrideUserInterfaceStyle = .light
+        model.stats.chart = .line
+        model.stats.type = .income
+        model.setPeriod(.year, date: model.date)
+        try await record("16-年收入走势", window, model)
+        model.setPeriod(.month, date: Date(ms: 1_767_312_000_000))
+        model.stats.chart = .pie
+        model.stats.grouping = .category
+        try await record("17-空周期", window, model)
+        model.setPeriod(.month, date: Date(ms: 1_791_691_200_000))
+        XCTAssertTrue(model.switchBook("trade"))
+        let trading = try XCTUnwrap(model.book)
+        let tradeTimeline = try XCTUnwrap(model.timeline)
+        let trade = StatsProjection(book: trading, timeline: tradeTimeline, period: model.period)
+        XCTAssertEqual(trade.balance, -Decimal(746) / 10)
+        XCTAssertEqual(trade.profit, Decimal(264) / 10)
+        try await record("18-买卖统计结余", window, model)
+        let goods = try XCTUnwrap(trade.slices(.income, .category).first)
+        model.stats.open(goods, at: 0)
+        try await record("19-卖出明细", window, model)
+        let sale = try XCTUnwrap(goods.rows.first)
+        model.openTransactionOnHome(sale)
+        try await record("20-跳转首页定位流水", window, model)
+        XCTAssertEqual(model.date.ms, sale["date"]?.millis)
+        XCTAssertEqual(model.tab, .home)
+        XCTAssertNil(model.stats.detail)
     }
 
     @MainActor private static func unexpectedRoute() -> EmptyView {

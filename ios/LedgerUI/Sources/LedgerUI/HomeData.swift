@@ -155,6 +155,7 @@ struct HomeBook: Sendable {
     let theme: String
     let categories: [Fields]
     let byID: [String: Fields]
+    let groups: [Fields]
     let rows: [Fields]
     let money: LedgerMoney
     var budget: Fields?
@@ -169,6 +170,7 @@ struct HomeBook: Sendable {
         trading = trade
         let custom = input.settings["customThemeColor"]?.string ?? ""
         theme = custom.isEmpty ? (book["themeColor"]?.string ?? "#007AFF") : custom
+        groups = input.groups.filter { $0.isLive && $0["ledgerId"]?.string == key }
         let list = input.categories.filter { $0.isLive && $0["ledgerId"]?.string == key }
         categories = list.filter { ($0["type"] == .string("trade")) == trade }
         byID = Dictionary(list.map { ($0.recordID, $0) }, uniquingKeysWith: { first, _ in first })

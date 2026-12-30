@@ -4,7 +4,7 @@ import LedgerCore
 import UIKit
 
 @MainActor final class HomeFeedback {
-    enum Haptic { case light, success }
+    enum Haptic { case light, medium, success }
     enum Sound { case click, tick, delete, undo, success }
 
     private var players: [Sound: AVAudioPlayer] = [:]
@@ -13,6 +13,9 @@ import UIKit
         if settings["enableHaptics"]?.flag != false, let haptic {
             switch haptic {
             case .success: UINotificationFeedbackGenerator().notificationOccurred(.success)
+            case .medium:
+                let strength = settings["hapticStrength"]?.number ?? 2
+                UIImpactFeedbackGenerator(style: strength >= 2 ? .heavy : .medium).impactOccurred()
             case .light:
                 let strength = settings["hapticStrength"]?.number ?? 2
                 let style: UIImpactFeedbackGenerator.FeedbackStyle =

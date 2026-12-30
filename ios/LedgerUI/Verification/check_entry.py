@@ -142,7 +142,7 @@ class EntryChecks(unittest.TestCase):
         self.assertEqual(sell["tradeAllocations"], [{"buyTransactionId": buy["id"], "quantity": 1}])
         self.assertEqual(sell["tradeGrossAmount"] - sell["tradeFeeAmount"] - 101, Decimal("26.4"))
         review = (tests / "HomeReview.swift").read_text()
-        self.assertEqual(re.findall(r'try await record\("(\d+)-', review), [f"{i:02d}" for i in range(1, 12)])
+        self.assertEqual(re.findall(r'try await record\("(\d+)-', review), [f"{i:02d}" for i in range(1, 21)])
 
 
 if __name__ == "__main__":

@@ -27,6 +27,7 @@ public struct LedgerSyncStatus: Sendable {
     private(set) var book: HomeBook?
     private(set) var timeline: HomeProjection?
     private(set) var query = HomeQuery()
+    var stats = StatsSelection()
     private(set) var assistant = false
     private(set) var assistantMounted = false
     private(set) var saving = false
@@ -125,10 +126,11 @@ public struct LedgerSyncStatus: Sendable {
     private func install(_ target: Fields, in data: HomeInput) throws {
         let next = try HomeBook(target, in: data)
         var request = query
-        if let preferred = next.preferredPeriod, book?.preferredPeriod != preferred {
+        if tab != .stats || assistant, let preferred = next.preferredPeriod, book?.preferredPeriod != preferred {
             request.period = preferred
         }
         let projection = try HomeProjection(book: next, query: request)
+        if book?.id != next.id { stats.detail = nil }
         book = next
         query = request
         timeline = projection
@@ -171,7 +173,10 @@ public struct LedgerSyncStatus: Sendable {
 
     public func select(_ next: LedgerTab) {
         if next != tab { play(.click, haptic: .light) }
-        if next != .stats { assistantKeyboardVisible = false }
+        if next != .stats {
+            assistantKeyboardVisible = false
+            stats = StatsSelection()
+        }
         if next == .stats && assistant { assistantMounted = true }
         if next == .home && tab != .home {
             changeQuery {
@@ -182,6 +187,7 @@ public struct LedgerSyncStatus: Sendable {
     }
 
     func selectAssistant(_ enabled: Bool) {
+        if enabled { stats = StatsSelection() }
         assistant = enabled
         assistantMounted = enabled
         assistantKeyboardVisible = false
@@ -192,10 +198,19 @@ public struct LedgerSyncStatus: Sendable {
     public func openTransactionOnHome(_ row: Fields) {
         guard let id = row["ledgerId"]?.string, let ms = row["date"]?.millis, switchBook(id) else { return }
         routes = HomeRoutes()
-        select(.home)
-        changeQuery {
-            $0.date = Date(ms: ms)
-            $0.type = nil
+        if tab == .stats && !assistant {
+            play(.success, haptic: .medium)
+            stats = StatsSelection()
+            tab = .home
+            changeQuery {
+                $0 = HomeQuery(date: Date(ms: ms), period: book?.preferredPeriod ?? $0.period)
+            }
+        } else {
+            select(.home)
+            changeQuery {
+                $0.date = Date(ms: ms)
+                $0.type = nil
+            }
         }
         jumpID = row.recordID
         jumpToken = UUID()

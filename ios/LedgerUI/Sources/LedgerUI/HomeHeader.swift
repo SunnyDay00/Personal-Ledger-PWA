@@ -37,7 +37,9 @@ struct HomeHeader: View {
     @Binding var menu: Bool
     let top: CGFloat
     let width: CGFloat
+    var statistics = false
     private var nameLimit: CGFloat {
+        if statistics { return min(100, max(0, width / 2 - 80)) }
         // Reserve the original control widths and both margins on narrow phones.
         let controls: CGFloat = selection.active ? 28 : 28 + 3 * (12 + 36)
         return min(120, max(0, width - 32 - 44 - controls - 4))
@@ -48,7 +50,7 @@ struct HomeHeader: View {
     var body: some View {
         HStack(spacing: 0) {
             Button {
-                model.play(.click, haptic: .light)
+                if !statistics { model.play(.click, haptic: .light) }
                 withAnimation(.easeOut(duration: 0.2)) { menu.toggle() }
             } label: {
                 HStack(spacing: 8) {
@@ -63,30 +65,36 @@ struct HomeHeader: View {
             }
             Spacer(minLength: 4)
             HStack(spacing: 12) {
-                Button(selection.active ? "完成" : "选择") {
-                    menu = false
-                    selection = HomeSelection(active: !selection.active)
+                if !statistics {
+                    Button(selection.active ? "完成" : "选择") {
+                        menu = false
+                        selection = HomeSelection(active: !selection.active)
+                    }
+                    .font(.system(size: 14, weight: .medium)).foregroundStyle(accent)
+                    if !selection.active {
+                        Button {
+                            menu = false
+                            model.overlay = .budget
+                        } label: {
+                            disc("PieChart", color: accent)
+                        }.accessibilityLabel("预算")
+                        Button {
+                            menu = false
+                            model.overlay = .search
+                        } label: {
+                            disc("Search", color: .ink)
+                        }.accessibilityLabel("搜索")
+                    }
                 }
-                .font(.system(size: 14, weight: .medium)).foregroundStyle(accent)
-                if !selection.active {
-                    Button {
-                        menu = false
-                        model.overlay = .budget
-                    } label: {
-                        disc("PieChart", color: accent)
-                    }.accessibilityLabel("预算")
-                    Button {
-                        menu = false
-                        model.overlay = .search
-                    } label: {
-                        disc("Search", color: .ink)
-                    }.accessibilityLabel("搜索")
+                if statistics || !selection.active {
                     cloud
                 }
             }
             .fixedSize()
         }
-        .padding(.horizontal, 16).frame(height: 56).padding(.top, top)
+        .padding(.horizontal, 16).frame(height: 56)
+        .overlay { if statistics { Text("统计").font(.system(size: 16, weight: .semibold)) } }
+        .padding(.top, top)
         .background(Color.page.opacity(0.8)).background(.ultraThinMaterial)
         .overlay(alignment: .bottom) { Color.ink.opacity(0.05).frame(height: 1) }
         .overlay(alignment: .topLeading) {
@@ -135,11 +143,11 @@ struct HomeHeader: View {
         VStack(spacing: 0) {
             ForEach(model.input?.books ?? [], id: \.recordID) { item in
                 Button {
-                    if model.switchBook(item.recordID) { model.play(.success, haptic: .success) }
+                    if model.switchBook(item.recordID) && !statistics { model.play(.success, haptic: .success) }
                     menu = false
                 } label: {
                     HStack {
-                        Text(item["name"]?.string ?? "").font(.system(size: 14))
+                        Text(item["name"]?.string ?? "").font(.system(size: 14)).lineLimit(statistics ? 1 : nil)
                         Spacer()
                         if item.recordID == book.id { LedgerIcon("Check", 12).foregroundStyle(accent) }
                     }
@@ -147,8 +155,10 @@ struct HomeHeader: View {
                     .contentShape(Rectangle())
                 }
             }
-            Color.pair(0xf3f4f6, 0x3f3f46).frame(height: 1)
-            Text("新建账本 (请去设置)").font(.system(size: 12)).foregroundStyle(accent).frame(height: 40)
+            if !statistics {
+                Color.pair(0xf3f4f6, 0x3f3f46).frame(height: 1)
+                Text("新建账本 (请去设置)").font(.system(size: 12)).foregroundStyle(accent).frame(height: 40)
+            }
         }
         .frame(width: 192).fixedSize(horizontal: false, vertical: true)
         .background(Color.panel).clipShape(RoundedRectangle(cornerRadius: 12))

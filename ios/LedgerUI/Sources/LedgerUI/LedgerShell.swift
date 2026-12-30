@@ -63,7 +63,13 @@ public struct LedgerShell<Page: View, Overlay: View>: View {
             HomeView(model: model, selection: $selection, book: book, timeline: timeline, safe: safe)
                 .ignoresSafeArea(.container, edges: .vertical)
         case .stats:
-            if !model.assistant { page(.statistics) }
+            if !model.assistant {
+                StatisticsView(
+                    model: model, book: book,
+                    report: StatsProjection(book: book, timeline: timeline, period: model.period), safe: safe
+                )
+                .ignoresSafeArea(.container, edges: .vertical)
+            }
         case .ledgers: page(.ledgers)
         case .settings: page(.settings)
         }

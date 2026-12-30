@@ -82,72 +82,14 @@ struct HomeView: View {
     }
 
     private var periodPicker: some View {
-        VStack(spacing: 12) {
-            HStack(spacing: 0) {
-                Button {
-                    change { $0.move(-1) }
-                } label: {
-                    LedgerIcon("ChevronLeft", 20).padding(4)
-                }
-                .accessibilityLabel("上一周期")
-                Spacer()
-                Text(timeline.title).font(.system(size: 14, weight: .medium)).monospacedDigit()
-                    .foregroundStyle(Color.ink)
-                Spacer()
-                Button {
-                    change { $0.move(1) }
-                } label: {
-                    LedgerIcon("ChevronRight", 20).padding(4)
-                }
-                .accessibilityLabel("下一周期")
-            }
-            .foregroundStyle(Color.secondaryInk).padding(.horizontal, 8)
-            HStack(spacing: 0) {
-                ForEach([Period.week, .month, .year], id: \.rawValue) { period in
-                    let title = period == .week ? "周" : (period == .month ? "月" : "年")
-                    segment(title, selected: model.period == period, compact: false) {
-                        change { $0.period = period }
-                    }
-                }
-            }
-            .padding(2).background(Color.segment, in: RoundedRectangle(cornerRadius: 8))
-        }
-    }
-
-    private func segment(_ title: String, selected: Bool, compact: Bool, action: @escaping () -> Void) -> some View
-    {
-        Button(action: action) {
-            Text(title)
-                .font(.system(size: compact ? 10 : 12, weight: .medium))
-                .foregroundStyle(selected ? Color.ink : .secondaryInk)
-                .frame(minWidth: compact ? 36 : 0, maxWidth: compact ? 36 : .infinity)
-                .frame(height: compact ? 19 : 24)
-                .background {
-                    if selected { RoundedRectangle(cornerRadius: 6).fill(Color.active).smallShadow() }
-                }
-                .contentShape(Rectangle())
-        }
-        .accessibilityAddTraits(selected ? .isSelected : [])
-        .animation(.easeInOut(duration: 0.15), value: selected)
+        LedgerPeriodPicker(model: model, title: timeline.title, feedback: true)
     }
 
     private var cards: some View {
-        HStack(spacing: 12) {
-            card(book.incomeLabel, timeline.income, .positive)
-            card(book.expenseLabel, timeline.expense, .negative)
-            card(
-                book.trading ? "利润" : "结余", timeline.third,
-                book.trading ? .profit(timeline.third, zero: accent) : accent)
-        }
-    }
-
-    private func card(_ title: String, _ amount: Decimal, _ color: Color) -> some View {
-        VStack(spacing: 4) {
-            Text(title).font(.system(size: 12)).foregroundStyle(Color.secondaryInk).frame(height: 16)
-            Text(verbatim: book.money(amount)).font(.system(size: 14, weight: .bold)).monospacedDigit()
-                .foregroundStyle(color).lineLimit(1).minimumScaleFactor(0.65).frame(height: 20)
-        }
-        .frame(maxWidth: .infinity).padding(12).originalCard()
+        LedgerSummaryCards(
+            book: book, income: timeline.income, expense: timeline.expense,
+            thirdLabel: book.trading ? "利润" : "结余", third: timeline.third,
+            thirdColor: book.trading ? .profit(timeline.third, zero: accent) : accent)
     }
 
     private func budgetCard(_ budget: HomeBudget) -> some View {
@@ -228,7 +170,7 @@ struct HomeView: View {
     }
 
     private func typeButton(_ type: LedgerEntryType?, _ label: String) -> some View {
-        segment(label, selected: model.query.type == type, compact: true) {
+        ledgerSegment(label, selected: model.query.type == type, compact: true) {
             selection.ids.removeAll()
             change { $0.type = type }
         }
@@ -248,4 +190,93 @@ struct HomeView: View {
             .background(active ? accent.opacity(0.1) : Color.segment, in: RoundedRectangle(cornerRadius: 8))
         }
     }
+}
+
+struct LedgerPeriodPicker: View {
+    let model: LedgerHomeModel
+    let title: String
+    let feedback: Bool
+
+    private func change(_ block: (inout HomeQuery) -> Void) {
+        if feedback { model.play(.tick) }
+        model.changeQuery(block)
+    }
+
+    var body: some View {
+        VStack(spacing: 12) {
+            HStack(spacing: 0) {
+                Button {
+                    change { $0.move(-1) }
+                } label: {
+                    LedgerIcon("ChevronLeft", 20).padding(4)
+                }
+                .accessibilityLabel("上一周期")
+                Spacer()
+                Text(title).font(.system(size: 14, weight: .medium)).monospacedDigit()
+                    .foregroundStyle(Color.ink)
+                Spacer()
+                Button {
+                    change { $0.move(1) }
+                } label: {
+                    LedgerIcon("ChevronRight", 20).padding(4)
+                }
+                .accessibilityLabel("下一周期")
+            }
+            .foregroundStyle(Color.secondaryInk).padding(.horizontal, 8)
+            HStack(spacing: 0) {
+                ForEach([Period.week, .month, .year], id: \.rawValue) { period in
+                    let title = period == .week ? "周" : (period == .month ? "月" : "年")
+                    ledgerSegment(title, selected: model.period == period, compact: false) {
+                        change { $0.period = period }
+                    }
+                }
+            }
+            .padding(2).background(Color.segment, in: RoundedRectangle(cornerRadius: 8))
+        }
+    }
+
+}
+
+@MainActor private func ledgerSegment(_ title: String, selected: Bool, compact: Bool, action: @escaping () -> Void)
+    -> some View
+{
+    Button(action: action) {
+        Text(title)
+            .font(.system(size: compact ? 10 : 12, weight: .medium))
+            .foregroundStyle(selected ? Color.ink : .secondaryInk)
+            .frame(minWidth: compact ? 36 : 0, maxWidth: compact ? 36 : .infinity)
+            .frame(height: compact ? 19 : 24)
+            .background {
+                if selected { RoundedRectangle(cornerRadius: 6).fill(Color.active).smallShadow() }
+            }
+            .contentShape(Rectangle())
+    }
+    .accessibilityAddTraits(selected ? .isSelected : [])
+    .animation(.easeInOut(duration: 0.15), value: selected)
+}
+
+struct LedgerSummaryCards: View {
+    let book: HomeBook
+    let income: Decimal
+    let expense: Decimal
+    let thirdLabel: String
+    let third: Decimal
+    let thirdColor: Color
+
+    var body: some View {
+        HStack(spacing: 12) {
+            card(book.incomeLabel, income, .positive)
+            card(book.expenseLabel, expense, .negative)
+            card(thirdLabel, third, thirdColor)
+        }
+    }
+    private func card(_ title: String, _ amount: Decimal, _ color: Color) -> some View {
+        VStack(spacing: 4) {
+            Text(title).font(.system(size: 12)).foregroundStyle(Color.secondaryInk).frame(height: 16)
+            Text(verbatim: book.money(amount)).font(.system(size: 14, weight: .bold)).monospacedDigit()
+                .foregroundStyle(color).lineLimit(1).minimumScaleFactor(0.65).frame(height: 20)
+        }
+        .frame(maxWidth: .infinity).padding(12).originalCard()
+    }
+
 }
