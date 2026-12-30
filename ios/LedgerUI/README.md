@@ -46,6 +46,10 @@
 - 非当前账本的删除按钮与卡片切换分开。弹出带账本名的确认提示，取消不写入。确认时若账本或流水有变更，停止删除并提示重新核对。最后一本受保护。空列表保留“暂无账本”提示。设置里的编辑、主题色和 CSV 功能按 S04 单独开发。
 - `Tests/LedgerUITests/LedgerManagementTests.swift` 包含合计、创建后重开、交易和图片保留范围、并发编辑保护及切换后保存的测试。后续真机核对长账本名、滚动后展开、输入法和删除按钮的点击范围。
 
+## AI 数据助手进度
+
+P19 已在 `LedgerCore` 编写本机会话读写和消息保存逻辑。恢复旧对话、切换、清空、重新生成与查询依据使用原记录结构。重新生成在新结果写入时才替换旧回复，防止中断丢失。没有更改底栏第二个位置，助手页面、账本查询和模型请求仍在后续范围，现有验收场景不包含助手。
+
 ## 首页、录入、统计和账本验收入口
 
 `Tests/LedgerUITests/HomeReview.swift` 内的 `HomeReview.testHomeAndOverlaysOnDevice` 供后续获准构建时使用。它要求有前台窗口的 iOS 26 测试宿主，缺少窗口时跳过。测试将 `HomeReview.json` 和仓库原有小图标载入临时加密库，走正式迁移、账本模型、SwiftUI 首页和 UIKit 底栏。样本只随测试目标提供，不使用真实账号。
@@ -90,6 +94,8 @@ python3 ios/LedgerUI/Verification/check_home_overlays.py
 python3 ios/LedgerUI/Verification/check_entry.py
 python3 ios/LedgerUI/Verification/check_stats.py
 python3 ios/LedgerUI/Verification/check_ledgers.py
+node ios/LedgerCore/Verification/reader.test.cjs
+python3 ios/LedgerCore/Verification/check_storage.py
 ```
 
-通过 6 项首页与底栏对照、7 项弹层与样本核对、7 项录入源码和 SQLite 核对、7 项统计源码和样本复算、6 项账本管理源码和样本核对、11 项 LedgerCore 数据与存储检查，另已比对矢量资源。Swift Testing 和 XCTest 用例均未运行。以上结果不能证明 Swift 类型检查、原机视觉或升级已通过。
+通过 6 项首页与底栏对照、7 项弹层与样本核对、7 项录入源码和 SQLite 核对、7 项统计源码和样本复算、6 项账本管理源码和样本核对、14 项 LedgerCore 数据与存储检查，另已比对矢量资源。Swift Testing 和 XCTest 用例均未运行。以上结果不能证明 Swift 类型检查、原机视觉或升级已通过。

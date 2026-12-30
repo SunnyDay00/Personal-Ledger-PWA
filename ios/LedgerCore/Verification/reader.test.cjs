@@ -66,6 +66,37 @@ test("Native IndexedDB 50, paginated primary keys, tombstones and local-only pre
     assert.deepEqual(got,entries);
     assert.deepEqual(before,await f.manifest());
 });
+test("Assistant migration preserves the selected chat, empty key, traces and message status",async()=>{
+    const f=fixture();
+    const pref="personal-ledger-ai-active-conversation";
+    const tables={
+        ledgers:[{id:"life"}],
+        settings:[{key:"main",value:{aiConfig:{apiKey:"",updatedAt:160}}}],
+        aiConfig:[{id:"main",apiKey:"old-fixture",updatedAt:120}],
+        aiConversations:[
+            {id:"a",title:"支出",defaultLedgerId:"life",createdAt:1,updatedAt:9,
+                contextSummary:"摘要",summarizedThroughMessageId:"m0",extra:"unchanged"},
+            {id:"b",title:"收入",defaultLedgerId:"life",createdAt:10,updatedAt:11}
+        ],
+        aiMessages:[
+            {id:"m0",conversationId:"a",role:"user",status:"complete",content:"开销",createdAt:2},
+            {id:"m1",conversationId:"a",role:"assistant",status:"complete",content:"零笔",createdAt:3,
+                queryTraces:[{tool:"find_transactions",label:"交易",ledgerNames:["生活"],
+                    dateRange:"本月",filters:["餐饮"],recordCount:0,truncated:false}]},
+            {id:"m2",conversationId:"b",role:"assistant",status:"cancelled",content:"已停止生成",createdAt:11}
+        ]
+    };
+    await f.create(source,50,tables);
+    f.saved.set(pref,"a");
+    const before=await f.manifest();
+    assert.equal(before.preferences[pref],"a");
+    for (const [table,expected] of Object.entries(tables)) {
+        assert.equal(before.sources[0].counts[table],expected.length);
+        const rows=await f.invoke({op:"page",source,table,after:null});
+        assert.deepEqual(rows.map(row=>row.value),expected);
+    }
+    assert.deepEqual(await f.manifest(),before);
+});
 test("Pending-only images survive in bounded chunks even when display cache is empty",async()=>{
     const f=fixture();
     const bytes=Buffer.alloc(520013);

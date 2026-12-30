@@ -70,6 +70,51 @@ class StorageTests(unittest.TestCase):
         self.assertEqual(self.db.execute("SELECT collection FROM attachment_parts").fetchall(),[("pending_uploads",)])
         self.assertEqual(self.db.execute("PRAGMA foreign_key_check").fetchall(),[])
 
+    def test_local_conversation_fields_and_privacy(self):
+        history = (core / "AssistantHistory.swift").read_text()
+        turns = (core / "AssistantTurns.swift").read_text()
+        types = (project / "types.ts").read_text()
+        original = (project / "components/AIView.tsx").read_text()
+        for name in ("AiConversation", "AiMessage", "AiQueryTrace"):
+            interface = types.split("export interface " + name + " {")[1].split("}")[0]
+            for field in re.findall(r"^\s+(\w+)\??:", interface, re.M):
+                self.assertIn('"' + field + '"', history + turns)
+        key = "personal-ledger-ai-active-conversation"
+        for src in [original, history, (core / "Resources/LegacyReader.js").read_text()]:
+            self.assertIn(key, src)
+        for status in ["complete", "streaming", "cancelled", "error"]:
+            self.assertIn("'" + status + "'", types)
+            self.assertIn('"' + status + '"', turns)
+        self.assertIn("compact.length > 24", original)
+        self.assertIn("compact.utf16.count > 24", turns)
+        self.assertIn("try checkAssistantHistory(expected)", turns)
+        self.assertNotRegex(history + turns, r"URLSession|https?://|\.syncQueue|\.operationLogs|\.settings|\.aiConfig")
+
+    def test_chat_deletes_are_scoped_and_rollback_together(self):
+        # Execute the production DELETE statements directly on disposable sealed placeholders.
+        src = (core / "AssistantHistory.swift").read_text()
+        queries = re.findall(r'"(DELETE FROM records WHERE [^"]+)"', src)
+        self.assertEqual(len(queries), 3)
+        single = {s.split("collection='")[1].split("'")[0]:s for s in queries if "collection='" in s}
+        clear = next(s for s in queries if "collection IN" in s)
+        tables = ["aiMessages", "aiConversations", "aiConfig", "settings", "ledgers", "syncQueue",
+                  "images", "pending_uploads", "operationLogs", "devicePreferences"]
+        rows = {(d, t, i) for d in ("batch", "other") for t in tables for i in ("one", "two")}
+        self.db.executemany("INSERT INTO records VALUES(?,?,?,X'01')", rows)
+        self.db.commit()
+        def contents():
+            return set(self.db.execute("SELECT dataset,collection,record_id FROM records"))
+        with self.assertRaises(sqlite3.IntegrityError):
+            with self.db:
+                self.db.execute(clear, ("batch",))
+                self.db.execute("INSERT INTO records VALUES('other','ledgers','one',X'00')")
+        self.assertEqual(contents(), rows)
+        for t in ["aiMessages", "aiConversations"]:
+            self.db.execute(single[t], ("batch", "one"))
+        self.assertEqual(contents(), rows - {("batch", t, "one") for t in tables[:2]})
+        self.db.execute(clear, ("batch",))
+        self.assertEqual(contents(), {r for r in rows if r[0] == "other" or r[1] not in tables[:2]})
+
     def test_no_orphan_blobs_or_partial_edits(self):
         with self.assertRaises(sqlite3.IntegrityError):
             with self.db:
