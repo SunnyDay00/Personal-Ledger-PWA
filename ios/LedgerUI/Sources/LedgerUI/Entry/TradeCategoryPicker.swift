@@ -40,7 +40,7 @@ struct TradeCategoryPicker: View {
         let selected = !disabled && draft.categoryID == category.recordID
         let fee = EntryDraft.raw(category[draft.buying ? "buyFeeRate" : "sellFeeRate"]?.number ?? 0)
         let raw = category[draft.buying ? "buyCurrency" : "sellCurrency"]?.string?.uppercased() ?? "CNY"
-        let code = EntryCurrencies.names[raw] == nil ? "CNY" : raw
+        let code = LedgerCurrencies.names[raw] == nil ? "CNY" : raw
         let mode = category["tradeItemType"] == .string("cardKey") ? "卡密" : "普通"
         let action = draft.buying ? "买入" : "卖出"
         let disc = disabled ? Color.pair(0xe5e7eb, 0x27272a) : accent.opacity(0.10)

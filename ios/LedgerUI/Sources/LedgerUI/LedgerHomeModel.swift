@@ -28,6 +28,9 @@ public struct LedgerSyncStatus: Sendable {
     private(set) var timeline: HomeProjection?
     private(set) var query = HomeQuery()
     var stats = StatsSelection()
+    var ledgerDraft = LedgerDraft()
+    @ObservationIgnored private var navigationWrite: Task<Void, Never>?
+    @ObservationIgnored private var newlyCreatedID: String?
     private(set) var assistant = false
     private(set) var assistantMounted = false
     private(set) var saving = false
@@ -103,11 +106,19 @@ public struct LedgerSyncStatus: Sendable {
                 let historyVersion = historySerial
                 await budgetWrite?.value
                 await historyWrite?.value
+                await navigationWrite?.value
                 next = try await database.homeInput()
                 guard current == revision else { return }
                 if budgetVersion == budgetSerial && historyVersion == historySerial { break }
             } while true
-            let target = next.books.first { $0.recordID == book?.id } ?? next.selectedBook
+            // During a session the original reducer appends new ledgers. After a
+            // cold launch the initial order is the source database's primary-key order.
+            if let previous = input?.books {
+                let order = Dictionary(
+                    uniqueKeysWithValues: previous.enumerated().map { ($0.element.recordID, $0.offset) })
+                next.books.sort { (order[$0.recordID] ?? Int.max) < (order[$1.recordID] ?? Int.max) }
+            }
+            let target = next.books.first { $0.recordID == (newlyCreatedID ?? book?.id) } ?? next.selectedBook
             if let target {
                 try install(target, in: next)
             } else {
@@ -115,6 +126,7 @@ public struct LedgerSyncStatus: Sendable {
                 timeline = nil
             }
             if input == nil { assistant = next.preferences["personal-ledger-stats-mode"] == "ai" }
+            newlyCreatedID = nil
             input = next
             budget = LedgerBudget(next.settings["budget"]?.object)
             history = next.history
@@ -154,9 +166,57 @@ public struct LedgerSyncStatus: Sendable {
     }
 
     private func remember(_ choice: LedgerDatabase.NavigationPreference) {
-        Task {
+        let preceding = navigationWrite
+        navigationWrite = Task {
+            await preceding?.value
             do { try await database.remember(choice) } catch { report(error) }
         }
+    }
+
+    func addLedger() async {
+        let draft = ledgerDraft
+        guard draft.canAdd, !saving else { return }
+        saving = true
+        defer { saving = false }
+        await navigationWrite?.value
+        do {
+            newlyCreatedID = try await database.createLedger(
+                name: draft.trimmed, kind: draft.kind, currency: draft.currency, at: Date.now.ms)
+            ledgerDraft = LedgerDraft()
+            play(.success, haptic: .success)
+            await refresh()
+        } catch { report(error) }
+    }
+
+    func removalRequest(for ledger: Fields) -> LedgerRemoval? {
+        guard let input, input.books.count > 1 else {
+            errorMessage = "至少保留一个账本"
+            return nil
+        }
+        guard !saving, ledger.recordID != currentLedgerID, input.books.contains(ledger) else { return nil }
+        return LedgerRemoval(ledger: ledger, transactions: input.rows)
+    }
+
+    func removeLedger(_ removal: LedgerRemoval) async {
+        guard !saving, let current = currentLedgerID, current != removal.id else { return }
+        saving = true
+        defer { saving = false }
+        await navigationWrite?.value
+        do {
+            try await database.deleteInactiveLedger(removal, currentID: current, at: Date.now.ms)
+            if undoRows.contains(where: { $0["ledgerId"] == .string(removal.id) }) {
+                undoRows = []
+                undoToken = nil
+            }
+            play(.delete)
+            await refresh()
+        } catch LedgerManagementError.lastLedger {
+            errorMessage = "至少保留一个账本"
+            await refresh()
+        } catch LedgerFailure.sourceChanged {
+            errorMessage = "账本或流水已变更，请重新核对后再删除。"
+            await refresh()
+        } catch { report(error) }
     }
 
     @discardableResult public func switchBook(_ id: String) -> Bool {
@@ -173,6 +233,7 @@ public struct LedgerSyncStatus: Sendable {
 
     public func select(_ next: LedgerTab) {
         if next != tab { play(.click, haptic: .light) }
+        if next != .ledgers { ledgerDraft = LedgerDraft() }
         if next != .stats {
             assistantKeyboardVisible = false
             stats = StatsSelection()
@@ -187,6 +248,7 @@ public struct LedgerSyncStatus: Sendable {
     }
 
     func selectAssistant(_ enabled: Bool) {
+        ledgerDraft = LedgerDraft()
         if enabled { stats = StatsSelection() }
         assistant = enabled
         assistantMounted = enabled

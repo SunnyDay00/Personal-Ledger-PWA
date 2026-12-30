@@ -39,7 +39,7 @@ extension EntryDraft {
         guard trading else { return "CNY" }
         let raw = original == nil ? selected?[buying ? "buyCurrency" : "sellCurrency"] : original?["currencyCode"]
         let code = raw?.string?.uppercased() ?? "CNY"
-        return EntryCurrencies.names[code] == nil ? "CNY" : code
+        return LedgerCurrencies.names[code] == nil ? "CNY" : code
     }
     var bookedRate: EntryRate? {
         guard let value = original?["exchangeRateToCny"]?.number, value > 0 else { return nil }

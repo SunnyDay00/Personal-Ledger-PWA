@@ -19,7 +19,7 @@ struct TradePanel: View {
         if draft.buying {
             let currency = draft.currency
             return
-                "买入手续费 \(EntryDraft.raw(draft.defaultFee))% · \(currency) \(EntryCurrencies.names[currency] ?? "")"
+                "买入手续费 \(EntryDraft.raw(draft.defaultFee))% · \(currency) \(LedgerCurrencies.names[currency] ?? "")"
         }
         let total = draft.cardCategory ? Decimal(draft.selectedCards.count) : draft.allocated
         return "已选 \(EntryDraft.formatted(total)) / 可卖 \(EntryDraft.formatted(draft.inventory))"

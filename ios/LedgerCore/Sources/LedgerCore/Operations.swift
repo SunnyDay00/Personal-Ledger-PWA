@@ -33,8 +33,10 @@ extension LedgerDatabase {
     }
 
     /// Called only inside a storage transaction, including entry saves with images.
-    func writeValidated(_ edits: [LocalEdit], dataset: String, time: Int64) throws {
-        for edit in edits { try persist(edit, dataset: dataset, now: time) }
+    func writeValidated(_ edits: [LocalEdit], dataset: String, time: Int64, logOnly: LocalTable? = nil) throws {
+        for edit in edits {
+            try persist(edit, dataset: dataset, now: time, logOperation: logOnly == nil || edit.table == logOnly)
+        }
         try validateEdits(edits, dataset: dataset)
     }
 
@@ -77,7 +79,7 @@ extension LedgerDatabase {
         }
     }
 
-    private func persist(_ edit: LocalEdit, dataset: String, now: Int64) throws {
+    private func persist(_ edit: LocalEdit, dataset: String, now: Int64, logOperation: Bool = true) throws {
         guard let kind = edit.table.entity, !edit.id.isEmpty, now > 0 else { throw LedgerFailure.invalidRecord }
         let previous = try storage.records(dataset, edit.table, id: edit.id).first?.value ?? [:]
         var value = CloudFormat.local(previous, table: edit.table)
@@ -115,12 +117,17 @@ extension LedgerDatabase {
             "operation": .string(value.deleted ? "delete" : "upsert"),
         ]
         try storage.save(dataset, .syncQueue, SourceRecord(id: queueID, value: task))
+        guard logOperation else { return }
         let logID = UUID().uuidString
         var log: Fields = [
             "id": .string(logID), "timestamp": .number(Decimal(now)), "targetId": .string(edit.id),
             "type": .string(value.deleted ? "delete" : (previous.isEmpty ? "add" : "edit")),
         ]
         log["ledgerId"] = value["ledgerId"] ?? .string(edit.table == .ledgers ? edit.id : "System")
+        if edit.table == .ledgers, let name = value["name"]?.string {
+            let prefix = value.deleted ? "删除账本：" : (previous.isEmpty ? "Created ledger: " : "编辑账本：")
+            log["details"] = .string(prefix + name)
+        }
         try storage.save(dataset, .operationLogs, SourceRecord(id: logID, value: log))
     }
 

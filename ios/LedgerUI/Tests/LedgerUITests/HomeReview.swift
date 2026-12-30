@@ -128,6 +128,7 @@ final class HomeReview: XCTestCase {
         model.overlay = nil
         XCTAssertEqual(model.input?.rows, rows)
         try await recordStatistics(window, model)
+        try await recordLedgerManagement(window, model)
         XCTAssertTrue(Self.find("native-bottom-bar-home", in: window) === button)
         XCTAssertEqual(model.input?.rows, rows)
     }
@@ -179,6 +180,23 @@ final class HomeReview: XCTestCase {
         XCTAssertEqual(model.date.ms, sale["date"]?.millis)
         XCTAssertEqual(model.tab, .home)
         XCTAssertNil(model.stats.detail)
+    }
+
+    @MainActor private func recordLedgerManagement(_ window: UIWindow, _ model: LedgerHomeModel) async throws {
+        model.select(.ledgers)
+        XCTAssertEqual(model.currentLedgerID, "trade")
+        let cards = LedgerCardData.list(try XCTUnwrap(model.input))
+        XCTAssertEqual(cards.first { $0.id == "life" }?.totals.balance, 70)
+        XCTAssertEqual(cards.first { $0.id == "trade" }?.totals.balance, -Decimal(746) / 10)
+        try await record("21-账本管理", window, model)
+        model.ledgerDraft = LedgerDraft(expanded: true, name: "家庭账本")
+        try await record("22-内联新建账本", window, model)
+        model.ledgerDraft = LedgerDraft()
+        XCTAssertTrue(model.switchBook("life"))
+        window.overrideUserInterfaceStyle = .dark
+        try await record("23-切换账本深色", window, model)
+        XCTAssertEqual(model.tab, .ledgers)
+        XCTAssertEqual(model.currentLedgerID, "life")
     }
 
     @MainActor private static func unexpectedRoute() -> EmptyView {

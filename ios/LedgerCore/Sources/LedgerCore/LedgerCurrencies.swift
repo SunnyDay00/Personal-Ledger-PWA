@@ -1,6 +1,6 @@
 // Original supported currencies and labels from constants.ts.
-enum EntryCurrencies {
-    static let names = [
+public enum LedgerCurrencies {
+    public static let ordered: KeyValuePairs<String, String> = [
         "CNY": "人民币",
         "USD": "美元",
         "EUR": "欧元",
@@ -63,4 +63,6 @@ enum EntryCurrencies {
         "AMD": "亚美尼亚德拉姆",
         "AZN": "阿塞拜疆马纳特",
     ]
+
+    public static let names = Dictionary(uniqueKeysWithValues: ordered.map { ($0.key, $0.value) })
 }

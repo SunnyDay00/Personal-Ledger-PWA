@@ -3,6 +3,7 @@
     {
       "id": "life",
       "name": "个人生活",
+      "createdAt": 1791168000000,
       "themeColor": "#007AFF",
       "displayCurrency": "CNY",
       "ledgerType": "accounting"
@@ -10,6 +11,7 @@
     {
       "id": "trade",
       "name": "买卖本",
+      "createdAt": 1791432000000,
       "themeColor": "#007AFF",
       "displayCurrency": "CNY",
       "ledgerType": "trading"

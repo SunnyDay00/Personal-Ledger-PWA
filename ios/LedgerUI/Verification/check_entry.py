@@ -69,7 +69,7 @@ class EntryChecks(unittest.TestCase):
         names = set(re.findall(r'LedgerIcon\("(\w+)"', native)) | {"Minus", "Plus", "ChevronDown", "ChevronUp"}
         self.assertFalse(names - icons.keys())
         expected = re.findall(r"code: '([A-Z]{3})', name: '([^']+)'", constants)
-        actual = re.findall(r'"([A-Z]{3})": "([^"]+)"', (entry / "EntryCurrencies.swift").read_text())
+        actual = re.findall(r'"([A-Z]{3})": "([^"]+)"', (core / "LedgerCurrencies.swift").read_text())
         self.assertEqual(len(expected), 61)
         self.assertEqual(expected, actual)
 
@@ -142,7 +142,7 @@ class EntryChecks(unittest.TestCase):
         self.assertEqual(sell["tradeAllocations"], [{"buyTransactionId": buy["id"], "quantity": 1}])
         self.assertEqual(sell["tradeGrossAmount"] - sell["tradeFeeAmount"] - 101, Decimal("26.4"))
         review = (tests / "HomeReview.swift").read_text()
-        self.assertEqual(re.findall(r'try await record\("(\d+)-', review), [f"{i:02d}" for i in range(1, 21)])
+        self.assertEqual(re.findall(r'try await record\("(\d+)-', review), [f"{i:02d}" for i in range(1, 24)])
 
 
 if __name__ == "__main__":

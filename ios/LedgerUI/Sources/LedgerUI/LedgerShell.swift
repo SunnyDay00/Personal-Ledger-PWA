@@ -23,8 +23,10 @@ public struct LedgerShell<Page: View, Overlay: View>: View {
             ZStack {
                 Color.page.ignoresSafeArea()
                 if model.input != nil {
-                    if model.settings["isFirstRun"]?.flag == true || model.book == nil {
+                    if model.settings["isFirstRun"]?.flag == true {
                         page(.onboarding)
+                    } else if model.book == nil {
+                        if model.tab == .ledgers { ledgerManagement(safe: safe) } else { page(.onboarding) }
                     } else if let book = model.book, let timeline = model.timeline {
                         content(book: book, timeline: timeline, safe: safe)
                         bottomBar(book: book, width: geometry.size.width)
@@ -70,7 +72,7 @@ public struct LedgerShell<Page: View, Overlay: View>: View {
                 )
                 .ignoresSafeArea(.container, edges: .vertical)
             }
-        case .ledgers: page(.ledgers)
+        case .ledgers: ledgerManagement(safe: safe)
         case .settings: page(.settings)
         }
         if model.assistantMounted {
@@ -78,6 +80,13 @@ public struct LedgerShell<Page: View, Overlay: View>: View {
                 .opacity(model.showingAssistant ? 1 : 0)
                 .allowsHitTesting(model.showingAssistant)
                 .accessibilityHidden(!model.showingAssistant)
+        }
+    }
+
+    @ViewBuilder private func ledgerManagement(safe: EdgeInsets) -> some View {
+        if let input = model.input {
+            LedgerManagementView(model: model, cards: LedgerCardData.list(input), safe: safe)
+                .ignoresSafeArea(.container, edges: .vertical)
         }
     }
 
