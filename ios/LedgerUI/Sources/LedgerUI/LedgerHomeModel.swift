@@ -39,8 +39,37 @@ public struct LedgerSyncStatus: Sendable {
     private(set) var routes = HomeRoutes()
     public var overlay: LedgerOverlay? {
         get { routes.presented }
-        set { routes.show(newValue) }
+        set {
+            entryTarget = nil
+            entryClipboard = nil
+            routes.show(newValue)
+        }
     }
+    private(set) var entryTarget: String?
+    private(set) var entryClipboard: Data?
+
+    public func beginEntry(_ type: LedgerEntryType, ledgerID: String? = nil, clipboard: Data? = nil) {
+        overlay = .add(type)
+        if let ledgerID, input?.books.contains(where: { $0.recordID == ledgerID }) == true {
+            entryTarget = ledgerID
+        }
+        entryClipboard = clipboard
+    }
+
+    func rateForEntry(_ code: String, force: Bool) async throws -> EntryRate {
+        try await database.entryRate(currency: code, force: force)
+    }
+
+    func saveFromEntry(_ request: EntrySave) async throws {
+        guard !saving else { throw LedgerFailure.busy }
+        saving = true
+        defer { saving = false }
+        try await database.saveEntry(request, at: Date.now.ms)
+        play(.success, haptic: .success)
+        overlay = nil
+        await refresh()
+    }
+
     @ObservationIgnored private var budgetWrite: Task<Void, Never>?
     @ObservationIgnored private var historyWrite: Task<Void, Never>?
     @ObservationIgnored private var budgetSerial = 0

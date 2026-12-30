@@ -29,15 +29,19 @@ extension LedgerDatabase {
     /// historical records must retain old timestamps and pending operations.
     public func apply(_ edits: [LocalEdit], at time: Int64) throws {
         let dataset = try activeID()
-        try storage.transaction {
-            for edit in edits {
-                try persist(edit, dataset: dataset, now: time)
-            }
-            try validateEdits(edits, dataset: dataset)
-        }
+        try storage.transaction { try writeValidated(edits, dataset: dataset, time: time) }
+    }
+
+    /// Called only inside a storage transaction, including entry saves with images.
+    func writeValidated(_ edits: [LocalEdit], dataset: String, time: Int64) throws {
+        for edit in edits { try persist(edit, dataset: dataset, now: time) }
+        try validateEdits(edits, dataset: dataset)
     }
 
     private func validateEdits(_ edits: [LocalEdit], dataset: String) throws {
+        func stored(_ table: LocalTable, id: String) throws -> Fields? {
+            try storage.records(dataset, table, id: id).first.map { CloudFormat.local($0.value, table: table) }
+        }
         var affected = Set<String>()
         for edit in edits where edit.table == .transactions {
             guard let tx = try storage.records(dataset, .transactions, id: edit.id).first?.value else {
@@ -47,8 +51,8 @@ extension LedgerDatabase {
             affected.insert(ledger)
             if !tx.deleted {
                 let category = try tx.required("categoryId")
-                guard let book = try storage.records(dataset, .ledgers, id: ledger).first?.value, !book.deleted,
-                    let cat = try storage.records(dataset, .categories, id: category).first?.value,
+                guard let book = try stored(.ledgers, id: ledger), !book.deleted,
+                    let cat = try stored(.categories, id: category),
                     !cat.deleted, cat["ledgerId"] == .string(ledger),
                     tx["type"] == .string("expense") || tx["type"] == .string("income"),
                     tx["date"]?.millis != nil, let amount = tx["amount"]?.number
@@ -65,7 +69,7 @@ extension LedgerDatabase {
             }
         }
         for ledger in affected {
-            let book = try storage.records(dataset, .ledgers, id: ledger).first?.value
+            let book = try stored(.ledgers, id: ledger)
             if book?["ledgerType"] == .string("trading") {
                 let stock = try LedgerMath.inventory(rows(.transactions), ledgerID: ledger)
                 guard stock.missing.isEmpty else { throw LedgerFailure.incompleteInventory }

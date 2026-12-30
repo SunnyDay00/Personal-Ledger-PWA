@@ -89,6 +89,14 @@ public struct LedgerShell<Page: View, Overlay: View>: View {
             AttachmentViewer(keys: keys, load: model.attachment, close: { model.overlay = nil })
                 .transition(.opacity)
         }
+        if let request = model.routes.entry, let input = model.input, let current = model.currentLedgerID {
+            EntryView(
+                model: model, input: input, current: model.entryTarget ?? current, type: request.type,
+                original: request.original, clipboardImage: model.entryClipboard
+            )
+            .id(request.original?.recordID ?? "new")
+            .transition(model.settings["enableAnimations"]?.flag == true ? .move(edge: .bottom) : .identity)
+        }
         if let route = model.routes.hostOverlay { overlay(route) }
     }
 

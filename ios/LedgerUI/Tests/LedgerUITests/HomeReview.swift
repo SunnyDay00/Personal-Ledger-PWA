@@ -112,6 +112,21 @@ final class HomeReview: XCTestCase {
         try await record("06-买卖本", window, model)
         XCTAssertFalse(bar.isHidden)
         XCTAssertTrue(Self.find("native-bottom-bar-home", in: window) === button)
+        let rows = try XCTUnwrap(model.input?.rows)
+        model.beginEntry(.income)
+        try await record("07-选择卖出类目", window, model)
+        model.overlay = .edit(try XCTUnwrap(rows.first { $0.recordID == "sale" }))
+        try await record("08-卖出批次与费用", window, model)
+        model.overlay = .edit(try XCTUnwrap(rows.first { $0.recordID == "buy" }))
+        try await record("09-买入数量与单价", window, model)
+        model.overlay = nil
+        XCTAssertTrue(model.switchBook("life"))
+        model.beginEntry(.expense)
+        try await record("10-新增支出选分类", window, model)
+        model.overlay = .edit(try XCTUnwrap(rows.first { $0.recordID == "coffee" }))
+        try await record("11-编辑附件与键盘", window, model)
+        model.overlay = nil
+        XCTAssertEqual(model.input?.rows, rows)
     }
 
     @MainActor private static func unexpectedRoute() -> EmptyView {

@@ -13,8 +13,16 @@ struct HomeRoutes {
 
     var hostOverlay: LedgerOverlay? {
         switch presented {
-        case .edit, .add, .syncLog: return presented
-        case .budget, .search, .images, nil: return nil
+        case .syncLog: return presented
+        case .add, .edit, .budget, .search, .images, nil: return nil
+        }
+    }
+
+    var entry: (type: LedgerEntryType, original: Fields?)? {
+        switch presented {
+        case .add(let type): return (type, nil)
+        case .edit(let row): return (row["type"] == .string("income") ? .income : .expense, row)
+        default: return nil
         }
     }
 

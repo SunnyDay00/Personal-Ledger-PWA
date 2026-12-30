@@ -1,7 +1,7 @@
 import Foundation
 import ImageIO
 
-private final class NoImageRedirect: NSObject, URLSessionTaskDelegate {
+final class NoImageRedirect: NSObject, URLSessionTaskDelegate {
     func urlSession(
         _ session: URLSession, task: URLSessionTask,
         willPerformHTTPRedirection response: HTTPURLResponse, newRequest request: URLRequest,
@@ -64,7 +64,7 @@ extension LedgerDatabase {
         return download.bytes
     }
 
-    private func imageSession(_ dataset: String) throws -> (user: String, token: String)? {
+    func imageSession(_ dataset: String) throws -> (user: String, token: String)? {
         let settings = try storage.records(dataset, .settings, id: "main").first?.value["value"]?.object
         guard settings?["authMode"] == .string("authenticated"),
             let session = settings?["authSession"]?.object,

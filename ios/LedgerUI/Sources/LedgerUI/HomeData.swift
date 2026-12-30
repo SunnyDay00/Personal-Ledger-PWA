@@ -45,7 +45,8 @@ extension LedgerDatabase {
         let settings = try localSettings()
         let allowed: Set<String> = [
             "customThemeColor", "themeMode", "enableAnimations", "enableHaptics", "hapticStrength",
-            "enableSound", "budget", "isFirstRun",
+            "enableSound", "budget", "isFirstRun", "categoryNotes", "categoryGroupVisibility",
+            "keypadHeight", "categoryRows", "fontContrast",
         ]
         var device: [String: String] = [:]
         for row in try rows(.preferences) {

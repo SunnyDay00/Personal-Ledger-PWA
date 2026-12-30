@@ -19,6 +19,14 @@ public enum LedgerMath {
         guard price > 0, quantity > 0, cnyRate > 0, feePercent >= 0 else {
             throw LedgerFailure.invalidRecord
         }
+        return previewQuote(
+            price: price, quantity: quantity, cnyRate: cnyRate, feePercent: feePercent, buying: buying)
+    }
+
+    /// The draft can be zero while the keypad is open. Only quote() validates a save.
+    public static func previewQuote(
+        price: Decimal, quantity: Decimal, cnyRate: Decimal, feePercent: Decimal, buying: Bool
+    ) -> Quote {
         let original = rounded(price * quantity)
         let gross = rounded(original * cnyRate)
         let fee = rounded(gross * feePercent / 100)
