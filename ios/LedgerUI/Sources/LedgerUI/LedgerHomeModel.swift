@@ -21,6 +21,7 @@ public struct LedgerSyncStatus: Sendable {
 
 @MainActor @Observable public final class LedgerHomeModel {
     private let database: LedgerDatabase
+    @ObservationIgnored private(set) lazy var chat = AssistantModel(home: self, database: database)
     private let feedback = HomeFeedback()
     private var revision = 0
     private(set) var input: HomeInput?
@@ -248,6 +249,7 @@ public struct LedgerSyncStatus: Sendable {
     }
 
     func selectAssistant(_ enabled: Bool) {
+        if !enabled && assistantMounted { chat.close() }
         ledgerDraft = LedgerDraft()
         if enabled { stats = StatsSelection() }
         assistant = enabled

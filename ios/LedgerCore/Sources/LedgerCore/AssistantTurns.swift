@@ -19,7 +19,7 @@ public struct AssistantTurn: Sendable {
 }
 
 extension LedgerDatabase {
-    private func checkAssistantHistory(_ expected: AssistantHistory) throws {
+    func checkAssistantHistory(_ expected: AssistantHistory) throws {
         let dataset = try activeID()
         guard dataset == expected.dataset,
             try storage.records(dataset, .aiConversations, id: expected.active.id).first == expected.active.source,

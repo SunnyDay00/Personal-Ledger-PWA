@@ -10,6 +10,8 @@ let package = Package(
             name: "LedgerCore",
             resources: [
                 .copy("Resources/LegacyReader.js"),
+                .copy("Resources/AssistantTools.json"),
+                .copy("Resources/AssistantPrompt.txt"),
                 .copy("Resources/Schema.sql"),
             ],
             linkerSettings: [.linkedLibrary("sqlite3")]),

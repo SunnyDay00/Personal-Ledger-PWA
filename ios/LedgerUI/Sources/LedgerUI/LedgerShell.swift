@@ -76,7 +76,9 @@ public struct LedgerShell<Page: View, Overlay: View>: View {
         case .settings: page(.settings)
         }
         if model.assistantMounted {
-            page(.assistant)
+            AssistantView(model: model, chat: model.chat, safe: safe)
+                .ignoresSafeArea(.container, edges: .vertical)
+                .zIndex(model.showingAssistant && model.chat.drawer ? 1 : 0)
                 .opacity(model.showingAssistant ? 1 : 0)
                 .allowsHitTesting(model.showingAssistant)
                 .accessibilityHidden(!model.showingAssistant)

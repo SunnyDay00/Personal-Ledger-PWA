@@ -12,7 +12,7 @@ import XCTest
     let tables: [String: [SourceRecord]]
     let icon: Data
 
-    init() throws {
+    init(assistant: Bool = false) throws {
         let records = try XCTUnwrap(Bundle.module.url(forResource: "HomeReview", withExtension: "json"))
         let image = try XCTUnwrap(Bundle.module.url(forResource: "ReviewImage", withExtension: "png"))
         icon = try Data(contentsOf: image)
@@ -28,6 +28,45 @@ import XCTest
                 id: "review-icon", value: ["key": .string("review-icon")],
                 bytes: icon.count, mime: "image/png")
         ]
+        if assistant {
+            converted["aiConfig"] = [
+                SourceRecord(id: "main", value: ["id": .string("main"), "apiKey": .string("offline-review-only")])
+            ]
+            converted["aiConversations"] = [
+                SourceRecord(
+                    id: "review-chat",
+                    value: [
+                        "id": .string("review-chat"), "title": .string("本月支出情况"),
+                        "defaultLedgerId": .string("life"),
+                        "createdAt": .number(1_791_691_200_000), "updatedAt": .number(1_791_691_200_002),
+                    ])
+            ]
+            converted["aiMessages"] = [
+                SourceRecord(
+                    id: "ask",
+                    value: [
+                        "id": .string("ask"), "conversationId": .string("review-chat"), "role": .string("user"),
+                        "status": .string("complete"), "content": .string("本月支出情况"),
+                        "createdAt": .number(1_791_691_200_000),
+                    ]),
+                SourceRecord(
+                    id: "answer",
+                    value: [
+                        "id": .string("answer"), "conversationId": .string("review-chat"),
+                        "role": .string("assistant"),
+                        "status": .string("complete"), "createdAt": .number(1_791_691_200_001),
+                        "content": .string(
+                            "本月共支出 **30 元**，共 2 笔。\n\n| 分类 | 金额 |\n|---|---:|\n| 公交 | ¥17.50 |\n| 餐饮 | ¥12.50 |"),
+                        "queryTraces": .array([
+                            .object([
+                                "tool": .string("aggregate_transactions"),
+                                "label": .string("聚合统计（category）"), "ledgerNames": .array([.string("个人生活")]),
+                                "dateRange": .string("本月（2026-10-01 至 2026-10-11）"), "recordCount": .number(2),
+                            ])
+                        ]),
+                    ]),
+            ]
+        }
         tables = converted
     }
 
@@ -129,6 +168,7 @@ final class HomeReview: XCTestCase {
         XCTAssertEqual(model.input?.rows, rows)
         try await recordStatistics(window, model)
         try await recordLedgerManagement(window, model)
+        try await recordAssistantSetup(window, model)
         XCTAssertTrue(Self.find("native-bottom-bar-home", in: window) === button)
         XCTAssertEqual(model.input?.rows, rows)
     }
@@ -197,6 +237,44 @@ final class HomeReview: XCTestCase {
         try await record("23-切换账本深色", window, model)
         XCTAssertEqual(model.tab, .ledgers)
         XCTAssertEqual(model.currentLedgerID, "life")
+    }
+
+    @MainActor private func recordAssistantSetup(_ window: UIWindow, _ model: LedgerHomeModel) async throws {
+        window.overrideUserInterfaceStyle = .light
+        model.selectAssistant(true)
+        try await record("24-助手未配置", window, model)
+        XCTAssertFalse(model.chat.ready)
+        XCTAssertNotNil(model.chat.history)
+    }
+
+    @MainActor func testAssistantOfflineOnDevice() async throws {
+        guard
+            let scene = UIApplication.shared.connectedScenes.compactMap({ $0 as? UIWindowScene })
+                .first(where: { $0.activationState == .foregroundActive })
+        else { throw XCTSkip("需要前台 iOS 26 测试宿主") }
+        let folder = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let model = try await HomeReviewSource(assistant: true).makeModel(directory: folder)
+        model.syncStatus.online = false
+        model.selectAssistant(true)
+        let window = UIWindow(windowScene: scene)
+        window.overrideUserInterfaceStyle = .light
+        window.rootViewController = UIHostingController(
+            rootView: LedgerShell(
+                model: model, page: { _ in Self.unexpectedRoute() }, overlay: { _ in Self.unexpectedRoute() }))
+        window.isHidden = false
+        defer { window.isHidden = true }
+        try await record("25-助手离线对话和依据", window, model)
+        XCTAssertTrue(model.chat.ready)
+        XCTAssertFalse(model.chat.online)
+        XCTAssertEqual(model.chat.messages.last?.queryTraces.first?.recordCount, 2)
+        model.chat.drawer = true
+        try await record("26-对话历史抽屉", window, model)
+        window.overrideUserInterfaceStyle = .dark
+        model.chat.change(.new)
+        try await record("27-助手新对话深色", window, model)
+        XCTAssertTrue(model.chat.messages.isEmpty)
+        XCTAssertEqual(model.chat.questions.count, 4)
     }
 
     @MainActor private static func unexpectedRoute() -> EmptyView {

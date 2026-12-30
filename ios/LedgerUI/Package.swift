@@ -9,7 +9,10 @@ let package = Package(
     targets: [
         .target(
             name: "LedgerUI", dependencies: ["LedgerCore"],
-            resources: [.copy("Resources/Lucide.json"), .copy("Resources/Lucide-LICENSE.txt")]),
+            resources: [
+                .copy("Resources/deepseek-logo.png"), .copy("Resources/Lucide.json"),
+                .copy("Resources/Lucide-LICENSE.txt"),
+            ]),
         .testTarget(
             name: "LedgerUITests", dependencies: ["LedgerUI", "LedgerCore"], resources: [.process("Resources")]),
     ]

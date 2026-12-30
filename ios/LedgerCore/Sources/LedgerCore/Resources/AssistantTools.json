@@ -1,0 +1,275 @@
+[
+  {
+    "type": "function",
+    "function": {
+      "name": "get_ledger_catalog",
+      "description": "读取可查询的账本、分类、分类组和币种目录。需要确认名称或范围时使用。",
+      "parameters": {
+        "type": "object",
+        "properties": {
+          "ledger_scope": {
+            "type": "string",
+            "enum": [
+              "default",
+              "all"
+            ]
+          },
+          "ledger_names": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "maxItems": 20
+          }
+        }
+      }
+    }
+  },
+  {
+    "type": "function",
+    "function": {
+      "name": "find_transactions",
+      "description": "查询交易明细，适合最高/最低一次、具体记录、备注搜索。最多返回50条。",
+      "parameters": {
+        "type": "object",
+        "properties": {
+          "ledger_scope": {
+            "type": "string",
+            "enum": [
+              "default",
+              "all"
+            ]
+          },
+          "ledger_names": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "maxItems": 20
+          },
+          "date_preset": {
+            "type": "string",
+            "enum": [
+              "all",
+              "last_15_days",
+              "last_6_months",
+              "last_12_months",
+              "this_week",
+              "this_month",
+              "this_year"
+            ]
+          },
+          "start_date": {
+            "type": "string",
+            "description": "YYYY-MM-DD"
+          },
+          "end_date": {
+            "type": "string",
+            "description": "YYYY-MM-DD"
+          },
+          "transaction_kind": {
+            "type": "string",
+            "enum": [
+              "all",
+              "expense",
+              "income",
+              "buy",
+              "sell"
+            ]
+          },
+          "category_names": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "maxItems": 20
+          },
+          "category_group_names": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "maxItems": 20
+          },
+          "note_keyword": {
+            "type": "string"
+          },
+          "min_amount_cny": {
+            "type": "number"
+          },
+          "max_amount_cny": {
+            "type": "number"
+          },
+          "order_by": {
+            "type": "string",
+            "enum": [
+              "amount",
+              "date"
+            ]
+          },
+          "order_direction": {
+            "type": "string",
+            "enum": [
+              "asc",
+              "desc"
+            ]
+          },
+          "limit": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 50
+          },
+          "include_notes": {
+            "type": "boolean"
+          }
+        }
+      }
+    }
+  },
+  {
+    "type": "function",
+    "function": {
+      "name": "aggregate_transactions",
+      "description": "确定性统计交易的合计、数量、平均、最大、最小、净额和分组结果。",
+      "parameters": {
+        "type": "object",
+        "properties": {
+          "ledger_scope": {
+            "type": "string",
+            "enum": [
+              "default",
+              "all"
+            ]
+          },
+          "ledger_names": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "maxItems": 20
+          },
+          "date_preset": {
+            "type": "string",
+            "enum": [
+              "all",
+              "last_15_days",
+              "last_6_months",
+              "last_12_months",
+              "this_week",
+              "this_month",
+              "this_year"
+            ]
+          },
+          "start_date": {
+            "type": "string",
+            "description": "YYYY-MM-DD"
+          },
+          "end_date": {
+            "type": "string",
+            "description": "YYYY-MM-DD"
+          },
+          "transaction_kind": {
+            "type": "string",
+            "enum": [
+              "all",
+              "expense",
+              "income",
+              "buy",
+              "sell"
+            ]
+          },
+          "category_names": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "maxItems": 20
+          },
+          "category_group_names": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "maxItems": 20
+          },
+          "note_keyword": {
+            "type": "string"
+          },
+          "min_amount_cny": {
+            "type": "number"
+          },
+          "max_amount_cny": {
+            "type": "number"
+          },
+          "group_by": {
+            "type": "string",
+            "enum": [
+              "none",
+              "day",
+              "week",
+              "month",
+              "year",
+              "ledger",
+              "type",
+              "category",
+              "category_group"
+            ]
+          }
+        }
+      }
+    }
+  },
+  {
+    "type": "function",
+    "function": {
+      "name": "get_trading_summary",
+      "description": "查询买卖本的买卖次数、已实现收入/成本/利润和当前库存。",
+      "parameters": {
+        "type": "object",
+        "properties": {
+          "ledger_scope": {
+            "type": "string",
+            "enum": [
+              "default",
+              "all"
+            ]
+          },
+          "ledger_names": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "maxItems": 20
+          },
+          "date_preset": {
+            "type": "string",
+            "enum": [
+              "all",
+              "last_15_days",
+              "last_6_months",
+              "last_12_months",
+              "this_week",
+              "this_month",
+              "this_year"
+            ]
+          },
+          "start_date": {
+            "type": "string",
+            "description": "YYYY-MM-DD"
+          },
+          "end_date": {
+            "type": "string",
+            "description": "YYYY-MM-DD"
+          },
+          "category_names": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "maxItems": 20
+          }
+        }
+      }
+    }
+  }
+]
