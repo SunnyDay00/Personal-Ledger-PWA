@@ -7,6 +7,7 @@ public struct LedgerShell<Page: View, Overlay: View>: View {
     private let page: (LedgerPage) -> Page
     private let overlay: (LedgerOverlay) -> Overlay
     @State private var selection = HomeSelection()
+    @Environment(\.scenePhase) private var phase
 
     public init(
         model: LedgerHomeModel, @ViewBuilder page: @escaping (LedgerPage) -> Page,
@@ -38,6 +39,9 @@ public struct LedgerShell<Page: View, Overlay: View>: View {
                 }
                 homeOverlays
                 if let token = model.undoToken { undoToast(token) }
+                if model.tab == .settings && model.settingsDestination == .defaultLedger {
+                    DefaultLedgerPicker(model: model).zIndex(4)
+                }
             }
             .animation(.easeOut(duration: 0.3), value: model.routes.hidesBar)
             .animation(.easeOut(duration: 0.2), value: model.routes.viewingImages)
@@ -46,7 +50,12 @@ public struct LedgerShell<Page: View, Overlay: View>: View {
             .tint(Color(uiColor: model.tint))
         }
         .preferredColorScheme(model.themeMode == "dark" ? .dark : (model.themeMode == "light" ? .light : nil))
-        .task { await model.refresh() }
+        .task {
+            await model.refresh()
+            await model.preferences.run()
+        }
+        .task { await model.preferences.monitor() }
+        .onChange(of: phase, initial: true) { _, next in model.preferences.active = next == .active }
         .onChange(of: model.tab) { _, tab in if tab != .home { selection = HomeSelection() } }
         .onChange(of: model.currentLedgerID) { _, _ in selection = HomeSelection() }
         .alert(
@@ -73,7 +82,13 @@ public struct LedgerShell<Page: View, Overlay: View>: View {
                 .ignoresSafeArea(.container, edges: .vertical)
             }
         case .ledgers: ledgerManagement(safe: safe)
-        case .settings: page(.settings)
+        case .settings:
+            if let target = model.settingsDestination, target != .security, target != .defaultLedger {
+                page(.settings)
+            } else {
+                SettingsView(model: model, state: model.preferences, safe: safe)
+                    .ignoresSafeArea(.container, edges: .vertical)
+            }
         }
         if model.assistantMounted {
             AssistantView(model: model, chat: model.chat, safe: safe)
@@ -114,7 +129,11 @@ public struct LedgerShell<Page: View, Overlay: View>: View {
             .id(request.original?.recordID ?? "new")
             .transition(model.settings["enableAnimations"]?.flag == true ? .move(edge: .bottom) : .identity)
         }
-        if let route = model.routes.hostOverlay { overlay(route) }
+        if case .syncLog = model.overlay {
+            SyncLogView(model: model).transition(.move(edge: .bottom)).zIndex(5)
+        } else if let route = model.routes.hostOverlay {
+            overlay(route)
+        }
     }
 
     private func bottomBar(book: HomeBook, width: CGFloat) -> some View {

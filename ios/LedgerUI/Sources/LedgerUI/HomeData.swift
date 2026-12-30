@@ -26,6 +26,11 @@ struct HomeInput: Sendable {
     var loggedIn = false
     var queued = 0
     var lastFailure: String?
+    var account: AccountPreferences?
+    var pendingRevision: Int64?
+    var automaticCount = 0
+    var activeCount = 0
+    var shortcutCount = 0
 
     var selectedBook: Fields? {
         books.first { $0.recordID == preferences["lastLedgerId"] } ?? books.first
@@ -46,7 +51,7 @@ extension LedgerDatabase {
         let allowed: Set<String> = [
             "customThemeColor", "themeMode", "enableAnimations", "enableHaptics", "hapticStrength",
             "enableSound", "budget", "isFirstRun", "categoryNotes", "categoryGroupVisibility",
-            "keypadHeight", "categoryRows", "fontContrast",
+            "keypadHeight", "categoryRows", "fontContrast", "defaultLedgerId", "debugMode",
         ]
         var device: [String: String] = [:]
         for row in try rows(.preferences) {
@@ -61,6 +66,8 @@ extension LedgerDatabase {
             && !(settings["authSession"]?.object?["token"]?.string ?? "").isEmpty
         let log = try rows(.backupLogs).max { ($0["timestamp"]?.millis ?? 0) < ($1["timestamp"]?.millis ?? 0) }
         let failed = log?["status"] == .string("failure")
+        let queue = try rows(.syncQueue)
+        let rules = settings["autoRecords"]?.array ?? []
         return try HomeInput(
             books: rows(.ledgers).filter(\.isLive),
             categories: rows(.categories).filter(\.isLive).sorted {
@@ -76,8 +83,11 @@ extension LedgerDatabase {
             },
             history: settings["searchHistory"]?.array?.compactMap(\.string) ?? [],
             settings: settings.filter { allowed.contains($0.key) }, preferences: device, loggedIn: loggedIn,
-            queued: rows(.syncQueue).count,
-            lastFailure: failed ? (log?["message"]?.string ?? "请查看同步日志") : nil)
+            queued: queue.count,
+            lastFailure: failed ? (log?["message"]?.string ?? "请查看同步日志") : nil,
+            account: accountPreferences(), pendingRevision: queue.compactMap { $0["updatedAt"]?.millis }.max(),
+            automaticCount: rules.count, activeCount: rules.filter { $0.object?["enabled"]?.flag == true }.count,
+            shortcutCount: min(4, settings["homeQuickActions"]?.array?.count ?? 0))
     }
 }
 

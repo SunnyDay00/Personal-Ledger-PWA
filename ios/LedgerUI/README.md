@@ -1,4 +1,4 @@
-# LedgerUI · 首页、原生底栏、记账录入、统计、账本和 AI 数据助手
+# LedgerUI · 首页、原生底栏、记账录入、统计、账本、AI 数据助手和设置
 
 依据 iOS 7.7.1（23）对应的 `983da94` 开发，支持 iOS 26 及以上的 iPhone 和 iPad。目录与 `../LedgerCore` 平级。该包当前未接管旧工程，未编译、签名、运行或制作截图。
 
@@ -23,10 +23,12 @@
 | `components/LedgerManageView.tsx` | `LedgerManagementView`、`LedgerCardView`、`LedgerCardData` | 独立账本页，固定标题和加号。页内输入名称、类型、显示货币。卡片显示首字、名称、余额、类型、货币、创建日期、累计金额和笔数。仅非当前账本显示删除。 |
 | `components/AIView.tsx`、`services/aiKeyboardLayout.ts` | `AssistantView`、`AssistantComposer`、`AssistantBubble` | 原标题栏、配置提示、推荐问题、会话抽屉、问答、查询依据及底部输入框。 |
 | `services/aiAnalytics.ts`、`services/aiAssistant.ts`、`services/deepseek.ts` | `AssistantModel`、`LedgerCore` 的查询及问答模块 | 会话保留、四类只读查询、按需发送、停止、重新生成和依据核对。 |
+| `components/SettingsView.tsx`、`AuthPanel.tsx` | `SettingsView`、`SecurityView`、`DefaultLedgerPicker` | 固定标题栏，五组原入口。二级页先账号同步，再 WebDAV。 |
+| `components/SyncLogModal.tsx` | `SyncLogView` | 顶部关闭、标题、空状态、方向、结果、类型、详情和时间。 |
 
 ## 接入边界
 
-- 应用在完成本机迁移核对并激活数据库后创建并持有 `LedgerHomeModel(database:)`，传给 `LedgerShell(model:page:overlay:)`。首页直接处理预算、搜索、图片和录入编辑。统计和账本管理分别由底栏第二和第四个位置直接打开。首启、设置页面和同步日志仍待接入。底栏加号打开录入，点首页或搜索流水进入编辑。跨账本搜索使用原记录所属账本，关闭后回到原搜索。其他入口可用 `beginEntry(_:ledgerID:clipboard:)` 传入目标账本和用户已选择的剪贴板图片。
+- 应用在完成本机迁移核对并激活数据库后创建并持有 `LedgerHomeModel(database:)`，传给 `LedgerShell(model:page:overlay:)`。首页直接处理预算、搜索、图片和录入编辑。统计和账本管理分别由底栏第二和第四个位置直接打开。设置首页、云同步与备份和同步日志由原生壳打开。首启和其余设置子页待接入。底栏加号打开录入，点首页或搜索流水进入编辑。跨账本搜索使用原记录所属账本，关闭后回到原搜索。其他入口可用 `beginEntry(_:ledgerID:clipboard:)` 传入目标账本和用户已选择的剪贴板图片。
 - 有效预算输入按顺序写入本机设置和原有待同步队列。账本选择、统计模式、搜索历史仅写设备偏好。搜索的日期边界沿用原版日期字符串的 UTC 零点，行内日期按本地时区显示。金额筛选严格比较本位币原值，结果按各自账本币种显示。原版金额条件和账本范围会激活筛选，但不计入数字徽标。
 - 浏览附件先读待传原图和缓存。仅在缺少本机图片且原账号会话有效时按已有接口读取，返回数据不覆盖并发保存的本机原图。原服务端接口、存储方式、对象键及账号同步协议未变。此阶段未连接真实服务。
 - 录入取消会丢弃草稿，旧图载入失败也不会自动移除引用。确认移除旧图并成功保存后，仅当本机没有其他引用、原账号会话有效时，才会尝试调用原版图片删除接口。离线删除不保证远端清理成功。新图保留在本机缓存和待传队列。尚未运行账号同步或上传。
@@ -56,7 +58,15 @@
 - 历史抽屉宽度为页面的 86%，最多 384 点。单删和清空均二次确认，保留配置。重新生成在新结果写入时才替换旧回复，防止中断丢失。切换到首页、账本或设置后生成继续。切换会话、开启新会话或退出助手模式时取消对应任务。
 - 本轮未连接 DeepSeek。后续用合成数据核对中文输入法、软硬键盘、抽屉与底栏层级、窄屏表格、语音辅助、取消时机及在线错误提示。测试不使用真实用户账本或密钥。
 
-## 首页、录入、统计、账本及助手验收入口
+## 设置、账号与备份核对要点
+
+- 设置首页保持原五组顺序。默认账本和上次使用分开保存，启动仍优先上次使用。震动、强度、音效和字体增强写入原设置。尚未实现的子页与导出、调试入口通过 `settingsDestination` 交给宿主的 `page(.settings)`，返回时清空该值。S03 起的子页尚不能验收。
+- 本地模式可登录、注册和使用 WebDAV。云图标在未登录时提示登录，独立日志项可直接打开。已登录时云图标打开日志，按时间倒序显示最近 50 条。账号、WebDAV 的测试和保存分开，离开二级页清空表单草稿。
+- 激活数据库并挂载原生壳后才启动调度。账号到期或收到会话校验接口明确的 401 会清空原生库并回到首启入口。原始 WebKit 库仍保留。普通网络失败不清空。前后台分别检查版本，iOS 挂起时不保证计时器按时执行。
+- WebDAV 的立即备份和从云端恢复都先下载，按记录更新时间合并，再写回变化的文件。确认框说明双向行为及敏感配置范围。开启定期备份后，未备份过的首次等待五分钟，已有记录则按上次备份时间和间隔计算，至少等待一分钟。自动备份前尝试账号增量同步。关闭提醒与关闭自动备份互相独立。
+- `SettingsTests.swift` 提供合成请求、首次拉取失败、同步期间再编辑、清理、ETag 冲突重试、损坏文件、CSV 和定时规则用例。没有执行 Swift 测试或访问真实账户。首次拉取失败时停止上传，避免误判为空账号。WebDAV 多文件上传不保证整体回滚。
+
+## 首页、录入、统计、账本、助手及设置验收入口
 
 `Tests/LedgerUITests/HomeReview.swift` 内的 `HomeReview.testHomeAndOverlaysOnDevice` 供后续获准构建时使用。它要求有前台窗口的 iOS 26 测试宿主，缺少窗口时跳过。测试将 `HomeReview.json` 和仓库原有小图标载入临时加密库，走正式迁移、账本模型、SwiftUI 首页和 UIKit 底栏。样本只随测试目标提供，不使用真实账号。
 
@@ -86,6 +96,10 @@
 | 25 | 离线对话 | 按原结构显示两笔支出共 30 元、表格及可展开的查询依据，输入框禁用。 |
 | 26 | 历史抽屉 | 当前会话标记、账本、时间、新建、单删和清空入口。 |
 | 27 | 深色新对话 | 原版图标和四个推荐问题，保持离线。 |
+| 28 | 设置首页 | 分组、入口顺序、账号状态和当前账本数量。 |
+| 29、30 | 云同步与备份 | 登录和注册模式切换，邀请码只在注册时出现，WebDAV 卡片排在账号卡片下方。 |
+| 31 | 同步日志 | 本地模式从独立入口进入，展示空状态。 |
+| 32 | 默认账本 | 自动选项和两个账本，关闭不改变当前账本。 |
 
 场景 25 至 27 使用独立的 `HomeReview.testAssistantOfflineOnDevice`，只读写测试库。另有 `AssistantTests.swift` 用例覆盖查询、证据、网络分片解析和未同意时阻止发送。
 
@@ -107,8 +121,9 @@ python3 ios/LedgerUI/Verification/check_entry.py
 python3 ios/LedgerUI/Verification/check_stats.py
 python3 ios/LedgerUI/Verification/check_ledgers.py
 python3 ios/LedgerUI/Verification/check_assistant.py
+python3 ios/LedgerUI/Verification/check_settings.py
 node ios/LedgerCore/Verification/reader.test.cjs
 python3 ios/LedgerCore/Verification/check_storage.py
 ```
 
-通过 6 项首页与底栏对照、7 项弹层与样本核对、7 项录入源码和 SQLite 核对、7 项统计源码和样本复算、6 项账本管理源码和样本核对、7 项助手对照及样本复算、14 项 LedgerCore 数据与存储检查，另已比对矢量资源。Swift Testing 和 XCTest 用例均未运行。以上结果不能证明 Swift 类型检查、原机视觉或升级已通过。
+通过 6 项首页与底栏对照、7 项弹层与样本核对、7 项录入源码和 SQLite 核对、7 项统计源码和样本复算、6 项账本管理源码和样本核对、7 项助手对照及样本复算、7 项设置和同步协议核对、14 项 LedgerCore 数据与存储检查，另已比对矢量资源。Swift Testing 和 XCTest 用例均未运行。以上结果不能证明 Swift 类型检查、原机视觉或升级已通过。

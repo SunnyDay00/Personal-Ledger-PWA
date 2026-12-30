@@ -169,6 +169,7 @@ final class HomeReview: XCTestCase {
         try await recordStatistics(window, model)
         try await recordLedgerManagement(window, model)
         try await recordAssistantSetup(window, model)
+        try await recordSettings(window, model)
         XCTAssertTrue(Self.find("native-bottom-bar-home", in: window) === button)
         XCTAssertEqual(model.input?.rows, rows)
     }
@@ -275,6 +276,23 @@ final class HomeReview: XCTestCase {
         try await record("27-助手新对话深色", window, model)
         XCTAssertTrue(model.chat.messages.isEmpty)
         XCTAssertEqual(model.chat.questions.count, 4)
+    }
+
+    @MainActor private func recordSettings(_ window: UIWindow, _ model: LedgerHomeModel) async throws {
+        model.select(.settings)
+        try await record("28-设置首页", window, model)
+        model.settingsDestination = .security
+        try await record("29-云同步与备份本地模式", window, model)
+        model.preferences.login.registering = true
+        try await record("30-注册邀请码", window, model)
+        model.settingsDestination = nil
+        XCTAssertFalse(model.preferences.login.registering)
+        model.overlay = .syncLog
+        try await record("31-同步日志空状态", window, model)
+        model.overlay = nil
+        model.settingsDestination = .defaultLedger
+        try await record("32-选择默认账本", window, model)
+        model.settingsDestination = nil
     }
 
     @MainActor private static func unexpectedRoute() -> EmptyView {

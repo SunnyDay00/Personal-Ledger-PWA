@@ -1,0 +1,337 @@
+import Foundation
+import LedgerCore
+import Network
+import Observation
+import UIKit
+
+public enum SettingsDestination: String, Sendable {
+    case security, ai, ledgers, defaultLedger, categories, autoRecords, storage, history, theme, shortcuts, layout
+    case export, debug, about
+}
+
+struct BackupSchedule {
+    private var last: Int64?
+    private var interval = 0
+    private(set) var due: Date?
+    private(set) var reminded = false
+
+    mutating func update(_ preferences: AccountPreferences, now: Date) -> Bool {
+        let days = preferences.automatic ? preferences.interval : 0
+        if interval != days || last != preferences.lastBackup {
+            interval = days
+            last = preferences.lastBackup
+            due = nil
+            if days > 0 {
+                if let last, last > 0 {
+                    due = max(now.addingTimeInterval(60), Date(ms: last).addingTimeInterval(Double(days) * 86400))
+                } else {
+                    due = now.addingTimeInterval(300)
+                }
+            }
+        }
+        if !reminded, let last, last > 0, preferences.reminder > 0,
+            now.timeIntervalSince(Date(ms: last)) > Double(preferences.reminder) * 86400
+        {
+            reminded = true
+            return true
+        }
+        return false
+    }
+    mutating func advance(_ now: Date) { due = now.addingTimeInterval(Double(interval) * 86400) }
+}
+
+@MainActor @Observable final class SettingsModel {
+    enum Job: Equatable {
+        case login
+        case period(SessionPeriod)
+        case logout, testAccount, sync, timing
+        case testDAV, saveDAV
+        case backup(BackupAction)
+    }
+    enum Confirmation: Identifiable {
+        case logout
+        case period(SessionPeriod)
+        case backup(BackupAction)
+        var id: String { String(describing: self) }
+        var title: String {
+            switch self {
+            case .logout: "退出后将清空本机账本、流水、图片缓存、AI 对话及所有设置，回到首次使用状态。云端数据保留，未同步数据会丢失。确认退出？"
+            case .period: "到期后将自动退出并清空本机数据，未同步数据会丢失，云端数据保留。确认设置？"
+            case .backup(let action): action == .restore ? "确认从云端恢复？" : "确定将本地数据上传备份到云端？"
+            }
+        }
+        var job: Job {
+            switch self {
+            case .logout: .logout
+            case .period(let period): .period(period)
+            case .backup(let action): .backup(action)
+            }
+        }
+    }
+
+    @ObservationIgnored private weak var home: LedgerHomeModel?
+    @ObservationIgnored private let database: LedgerDatabase
+    @ObservationIgnored private var generation = UUID()
+    @ObservationIgnored private var writing: Task<Void, Never>?
+    @ObservationIgnored private var schedule = BackupSchedule()
+    @ObservationIgnored private var lastRevision: Int64?
+    @ObservationIgnored private var sendAt: Date?
+    @ObservationIgnored private var checkAt = Date.distantPast
+    @ObservationIgnored private var validationNeeded = true
+    private var validating = false
+    var active = true {
+        didSet {
+            checkAt = .distantPast
+            if active { validationNeeded = true }
+        }
+    }
+    private(set) var destination: SettingsDestination?
+    private(set) var job: Job?
+    private(set) var original: DAVForm?
+    private var savedTiming = SyncTiming()
+    var timing = SyncTiming()
+    var dav = DAVForm()
+    var login = LoginForm()
+    var confirmation: Confirmation?
+    var loginError: String?
+    var dirty: Bool { original != nil && dav != original }
+    var busy: Bool { job != nil || validating }
+
+    init(home: LedgerHomeModel, database: LedgerDatabase) {
+        self.home = home
+        self.database = database
+    }
+
+    func reset() {
+        navigate(nil)
+        writing?.cancel()
+        writing = nil
+        schedule = BackupSchedule()
+        lastRevision = nil
+        sendAt = nil
+        validationNeeded = true
+    }
+    func navigate(_ page: SettingsDestination?) {
+        generation = UUID()
+        destination = page
+        confirmation = nil
+        login = LoginForm()
+        loginError = nil
+        original = nil
+        dav = DAVForm()
+        timing = home?.input?.account?.timing ?? SyncTiming()
+        savedTiming = timing
+    }
+    func drafts(reload: Bool = false) async {
+        guard destination == .security else { return }
+        let current = generation
+        do {
+            let fresh = try await database.backupForm()
+            guard current == generation else { return }
+            if !dirty || reload {
+                dav = fresh
+                original = fresh
+            }
+            if timing == savedTiming || reload {
+                timing = home?.input?.account?.timing ?? SyncTiming()
+                savedTiming = timing
+            }
+        } catch { home?.errorMessage = "无法读取本机配置" }
+    }
+    func logs() async throws -> [Fields] { try await database.syncLogs() }
+
+    func update(_ changes: Fields) {
+        let previous = writing
+        writing = Task { [weak self] in
+            await previous?.value
+            guard let self, let home, !Task.isCancelled else { return }
+            do {
+                try await database.apply([LocalEdit(.settings, id: "main", changes: changes)], at: Date.now.ms)
+                await home.refresh()
+                if changes["enableSound"]?.flag == true { home.play(.click) }
+                if changes["enableHaptics"]?.flag == true || changes["hapticStrength"] != nil {
+                    let n = home.settings["hapticStrength"]?.millis ?? 2
+                    if home.settings["enableHaptics"]?.flag != false {
+                        UIImpactFeedbackGenerator(style: n == 1 ? .light : n == 2 ? .medium : .heavy)
+                            .impactOccurred()
+                    }
+                }
+            } catch { home.errorMessage = "保存设置失败" }
+        }
+    }
+
+    private func save(_ draft: DAVForm, previous: DAVForm?) async throws {
+        guard let previous else { throw LedgerFailure.sourceChanged }
+        if previous != draft { try await database.saveBackupForm(draft, replacing: previous) }
+    }
+    func start(_ action: Job) {
+        guard !busy, let home else { return }
+        job = action
+        let form = login
+        let backup = dav
+        let previous = original
+        let sync = timing
+        let current = generation
+        loginError = nil
+        Task {
+            defer {
+                job = nil
+                home.syncStatus.syncing = false
+            }
+            var message: String?
+            var reload = false
+            do {
+                switch action {
+                case .logout:
+                    await writing?.value
+                    try await database.logoutAndReset()
+                    home.clearSession()
+                case .login:
+                    home.syncStatus.syncing = true
+                    try await database.signIn(form)
+                    home.syncStatus.error = nil
+                    validationNeeded = false
+                    reload = true
+                case .period(let period): try await database.setLogoutPeriod(period)
+                case .testAccount:
+                    _ = try await database.testAccount()
+                    message = "连接成功"
+                case .sync:
+                    home.syncStatus.syncing = true
+                    try await database.syncAccount(manual: true)
+                    home.syncStatus.error = nil
+                    message = "同步成功"
+                case .timing:
+                    try await database.saveSyncTiming(sync)
+                    savedTiming = sync
+                    message = "设置已保存"
+                    checkAt = .distantPast
+                case .testDAV:
+                    try await database.testBackup(backup)
+                    message = "连接成功"
+                case .saveDAV:
+                    try await save(backup, previous: previous)
+                    if current == generation { original = backup }
+                    message = "配置已保存"
+                case .backup(let operation):
+                    home.syncStatus.syncing = true
+                    try await save(backup, previous: previous)
+                    if current == generation { original = backup }
+                    try await database.backup(operation)
+                    message = operation == .restore ? "恢复成功" : "备份成功"
+                }
+            } catch {
+                message = (error as? TransferFailure)?.message ?? "操作失败，请检查网络及配置后重试"
+                if action == .sync { home.syncStatus.error = message }
+                if (error as? TransferFailure)?.status == 401 && (action == .testAccount || action == .sync) {
+                    validationNeeded = true
+                    checkAt = .distantPast
+                }
+            }
+            await home.refresh()
+            guard current == generation else { return }
+            if action == .login {
+                if home.input?.loggedIn == true {
+                    login = LoginForm()
+                } else {
+                    loginError = message
+                    message = nil
+                }
+            }
+            await drafts(reload: reload)
+            if let message { home.errorMessage = message }
+        }
+    }
+
+    func monitor() async {
+        guard home?.syncStatus.online == true else { return }
+        let monitor = NWPathMonitor()
+        let stream = AsyncStream<Bool> { continuation in
+            monitor.pathUpdateHandler = { path in continuation.yield(path.status == .satisfied) }
+        }
+        monitor.start(queue: DispatchQueue(label: "ledger.sync.network"))
+        defer { monitor.cancel() }
+        for await online in stream {
+            home?.syncStatus.online = online
+            if online {
+                validationNeeded = true
+                checkAt = .distantPast
+            }
+        }
+    }
+
+    /// Tasks live only as long as the mounted native shell. iOS may suspend
+    /// timers in the background. The next foreground tick rechecks deadlines.
+    func run() async {
+        while !Task.isCancelled {
+            await tick(now: .now)
+            do { try await Task.sleep(for: .seconds(1)) } catch { return }
+        }
+    }
+
+    func tick(now: Date) async {
+        guard !busy, let home, let account = home.input?.account, !account.needsSetup, !home.saving else { return }
+        let online = home.syncStatus.online
+        if schedule.update(account, now: now) {
+            home.errorMessage = "建议手动备份：距离上次备份已超过 \(account.reminder) 天"
+        }
+        let expired = account.expiry.map { $0 <= now.ms } ?? false
+        if account.username != nil && (expired || (online && validationNeeded && now >= checkAt)) {
+            validating = true
+            defer { validating = false }
+            do {
+                await writing?.value
+                try await database.validateSession(online: online)
+                let latest = try await database.accountPreferences()
+                if latest.needsSetup { home.clearSession() } else { validationNeeded = false }
+                if account != latest { await home.refresh() }
+            } catch {
+                checkAt = now.addingTimeInterval(10)
+            }
+            return
+        }
+        guard online else { return }
+        if let next = schedule.due, next <= now {
+            schedule.advance(now)
+            validating = true
+            home.syncStatus.syncing = true
+            defer {
+                validating = false
+                home.syncStatus.syncing = false
+            }
+            try? await database.backup(.automatic)
+            await home.refresh()
+            await drafts()
+            return
+        }
+        guard account.username != nil, !validationNeeded else { return }
+        let revision = home.input?.pendingRevision
+        if revision != lastRevision {
+            lastRevision = revision
+            sendAt = revision == nil ? nil : now.addingTimeInterval(Double(max(1, account.timing.delay)))
+        }
+        let ready = sendAt.map { $0 <= now } ?? false
+        guard ready || (now >= checkAt && sendAt == nil) else { return }
+        sendAt = nil
+        let interval = active ? account.timing.foreground : account.timing.background
+        checkAt = now.addingTimeInterval(Double(max(2, interval)))
+        validating = true
+        defer {
+            validating = false
+            home.syncStatus.syncing = false
+        }
+        do {
+            home.syncStatus.syncing = ready
+            let changed = try await database.syncAccount(manual: false, checkVersion: !ready)
+            home.syncStatus.error = nil
+            if changed {
+                await home.refresh()
+                await drafts()
+            }
+        } catch {
+            if (error as? TransferFailure)?.status == 401 { validationNeeded = true }
+            home.syncStatus.error = (error as? TransferFailure)?.message ?? "请检查网络后重试"
+            if !Task.isCancelled { await home.refresh() }
+        }
+    }
+}

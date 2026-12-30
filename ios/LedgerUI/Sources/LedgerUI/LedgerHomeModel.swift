@@ -21,6 +21,45 @@ public struct LedgerSyncStatus: Sendable {
 
 @MainActor @Observable public final class LedgerHomeModel {
     private let database: LedgerDatabase
+    @ObservationIgnored private(set) lazy var preferences = SettingsModel(home: self, database: database)
+    public var settingsDestination: SettingsDestination? {
+        get { preferences.destination }
+        set { preferences.navigate(newValue) }
+    }
+    func clearSession() {
+        revision += 1
+        budgetWrite?.cancel()
+        historyWrite?.cancel()
+        navigationWrite?.cancel()
+        budgetSerial += 1
+        historySerial += 1
+        budgetWrite = nil
+        historyWrite = nil
+        navigationWrite = nil
+        chat.close()
+        chat = AssistantModel(home: self, database: database)
+        preferences.reset()
+        assistantMounted = false
+        assistantKeyboardVisible = false
+        assistant = false
+        tab = .home
+        overlay = nil
+        routes = HomeRoutes()
+        jumpID = nil
+        undoRows = []
+        undoToken = nil
+        query = HomeQuery()
+        stats = StatsSelection()
+        ledgerDraft = LedgerDraft()
+        newlyCreatedID = nil
+        input = nil
+        book = nil
+        timeline = nil
+        history = []
+        budget = LedgerBudget(nil)
+        syncStatus.error = nil
+        errorMessage = nil
+    }
     @ObservationIgnored private(set) lazy var chat = AssistantModel(home: self, database: database)
     private let feedback = HomeFeedback()
     private var revision = 0
@@ -233,6 +272,7 @@ public struct LedgerSyncStatus: Sendable {
     }
 
     public func select(_ next: LedgerTab) {
+        if next != .settings { preferences.navigate(nil) }
         if next != tab { play(.click, haptic: .light) }
         if next != .ledgers { ledgerDraft = LedgerDraft() }
         if next != .stats {

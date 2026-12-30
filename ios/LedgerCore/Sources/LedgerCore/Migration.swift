@@ -12,20 +12,24 @@ public struct MigrationReport: Sendable, Equatable {
 }
 
 /// A database instance is shared by the application, including all scenes.
-/// Import has no transport, scheduler, or callback capable of cloud writes.
+/// Staging and activation never invoke the account or backup transport.
 public actor LedgerDatabase {
     let storage: LocalStorage
+    let transfer: LedgerTransfer
+    var transferring = false
     private var importing = false
     private var verified: (dataset: String, report: MigrationReport)?
 
     public init() throws {
+        transfer = LedgerResponse.send
         let support = try FileManager.default.url(
             for: .applicationSupportDirectory, in: .userDomainMask,
             appropriateFor: nil, create: true)
         storage = try LocalStorage(directory: support.appendingPathComponent("PersonalLedger", isDirectory: true))
     }
 
-    init(directory: URL, testKey: SymmetricKey) throws {
+    init(directory: URL, testKey: SymmetricKey, transfer: @escaping LedgerTransfer = LedgerResponse.send) throws {
+        self.transfer = transfer
         storage = try LocalStorage(directory: directory, testKey: testKey)
     }
 

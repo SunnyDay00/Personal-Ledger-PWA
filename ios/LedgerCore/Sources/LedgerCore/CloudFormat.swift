@@ -107,24 +107,38 @@ public enum CloudFormat {
 
     /// Never acknowledge an edit made after the upload snapshot was taken.
     public static func confirmed(_ queue: Fields, by response: Fields) -> Bool {
+        confirmed(queue, by: receipts(response))
+    }
+    struct Receipt: Hashable {
+        let kind: String
+        let id: String
+        let revision: Int64
+    }
+    static func confirmed(_ queue: Fields, by receipts: Set<Receipt>) -> Bool {
+        guard let kind = queue["entityType"]?.string, let id = queue["entityId"]?.string,
+            let revision = queue["updatedAt"]?.millis
+        else { return false }
+        return receipts.contains(Receipt(kind: kind, id: id, revision: revision))
+    }
+    /// Build the index once, including for a full first upload with thousands of rows.
+    static func receipts(_ response: Fields) -> Set<Receipt> {
         let aliases = [
             "ledger": "ledger", "ledgers": "ledger", "category": "category", "categories": "category",
             "categoryGroup": "categoryGroup", "groups": "categoryGroup", "group": "categoryGroup",
             "transaction": "transaction", "transactions": "transaction", "settings": "settings",
             "setting": "settings",
         ]
-        guard let kind = queue["entityType"]?.string, let id = queue["entityId"]?.string,
-            let revision = queue["updatedAt"]?.millis
-        else { return false }
+        var receipts = Set<Receipt>()
         for result in ["accepted", "superseded"] {
             let items = response[result]?.array ?? response["results"]?.object?[result]?.array ?? []
             for item in items {
                 guard let data = item.object, let name = data["entityType"]?.string,
-                    aliases[name] == kind, data["updatedAt"]?.millis == revision
+                    let kind = aliases[name], let revision = data["updatedAt"]?.millis
                 else { continue }
-                if kind == "settings" ? id == "main" : data["id"]?.string == id { return true }
+                guard let id = kind == "settings" ? "main" : data["id"]?.string else { continue }
+                receipts.insert(Receipt(kind: kind, id: id, revision: revision))
             }
         }
-        return false
+        return receipts
     }
 }

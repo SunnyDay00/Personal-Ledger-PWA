@@ -1,0 +1,241 @@
+import LedgerCore
+import SwiftUI
+
+struct SettingsView: View {
+    let model: LedgerHomeModel
+    @Bindable var state: SettingsModel
+    let safe: EdgeInsets
+    private var security: Bool { state.destination == .security }
+    private var accent: Color { Color(uiColor: model.tint) }
+    private var books: [Fields] { model.input?.books ?? [] }
+    private var separator: some View { Color.disc.frame(height: 1) }
+    private var automatic: String {
+        guard let data = model.input, data.automaticCount > 0 else { return "未设置" }
+        return "\(data.activeCount) 启用 / \(data.automaticCount) 个"
+    }
+    private var strength: Int { min(3, max(1, Int(model.settings["hapticStrength"]?.millis ?? 2))) }
+
+    var body: some View {
+        ZStack(alignment: .top) {
+            ScrollView {
+                VStack(spacing: 24) {
+                    if security {
+                        SecurityView(model: model, state: state)
+                    } else {
+                        root
+                    }
+                }.padding(.horizontal, 16).padding(.top, safe.top + 72 + 16).padding(.bottom, safe.bottom + 96)
+            }.scrollIndicators(.hidden).scrollDismissesKeyboard(.interactively).id(security)
+            header
+        }.background(Color.page)
+            .alert(item: $state.confirmation) { request in
+                let backup: Bool = {
+                    if case .backup = request { return true }
+                    return false
+                }()
+                let message: Text? = backup ? Text("会先下载并按更新时间合并，再写回有变化的文件。备份配置可能包含 WebDAV 密码和 AI 密钥。") : nil
+                let confirm: Alert.Button =
+                    backup
+                    ? .default(Text("确定")) { state.start(request.job) }
+                    : .destructive(Text("确定")) { state.start(request.job) }
+                return Alert(
+                    title: Text(request.title), message: message, primaryButton: .cancel(Text("取消")),
+                    secondaryButton: confirm)
+            }
+    }
+
+    private var header: some View {
+        ZStack {
+            Text(security ? "云同步与备份" : "设置").font(.system(size: 16, weight: .semibold))
+            HStack {
+                if security {
+                    Button {
+                        state.navigate(nil)
+                    } label: {
+                        HStack(spacing: 4) {
+                            LedgerIcon("ChevronLeft", 20)
+                            Text("返回").font(.system(size: 16))
+                        }
+                    }.foregroundStyle(accent)
+                }
+                Spacer()
+                if !security { SettingsCloudButton(model: model) }
+            }.padding(.horizontal, 16)
+        }.frame(height: 56).padding(.top, safe.top)
+            .background(Color.page.opacity(0.8)).background(.ultraThinMaterial)
+            .overlay(alignment: .bottom) { Color.border.frame(height: 1) }
+    }
+
+    @ViewBuilder private var root: some View {
+        group("同步与备份") {
+            row("Cloud", "云同步与备份", model.input?.account?.username ?? "本地模式", .security)
+            separator
+            row("FileText", "同步日志", "", nil)
+        }
+        group("管理") {
+            row("Sparkles", "AI 助手", "DeepSeek", .ai)
+            separator
+            row("Book", "多账本管理", "\(books.count)个", .ledgers)
+            separator
+            let selected = books.first { $0.recordID == model.settings["defaultLedgerId"]?.string }
+            row("Bookmark", "默认账本", selected?["name"]?.string ?? "上次使用", .defaultLedger)
+            separator
+            row("Grid", "分类管理", "", .categories)
+            separator
+            row("Clock", "自动记录", automatic, .autoRecords)
+            separator
+            row("Image", "图片缓存", "", .storage)
+            separator
+            row("ClipboardList", "操作历史", "", .history)
+        }
+        group("个性化") {
+            row(
+                "Palette", "主题设置", model.themeMode == "auto" ? "跟随系统" : model.themeMode == "dark" ? "深色" : "浅色",
+                .theme)
+            separator
+            row("Zap", "快捷方式", "\(model.input?.shortcutCount ?? 0)/4", .shortcuts)
+            separator
+            let enabled = model.settings["enableHaptics"]?.flag != false
+            toggle("Smartphone", "震动反馈", enabled) { on in
+                state.update(["enableHaptics": .bool(on), "hapticStrength": .number(Decimal(on ? strength : 2))])
+            }
+            if enabled { hapticSlider }
+            separator
+            toggle("Type", "字体增强", model.settings["fontContrast"] == .string("high"), "加深文字颜色，提高对比度") {
+                state.update(["fontContrast": .string($0 ? "high" : "normal")])
+            }
+            separator
+            row("Layout", "界面布局", "键盘/网格", .layout)
+            separator
+            toggle("Volume2", "操作音效", model.settings["enableSound"]?.flag != false) {
+                state.update(["enableSound": .bool($0)])
+            }
+        }
+        group("其他") {
+            row("Download", "导出数据 (JSON)", "", .export)
+            separator
+            toggle("Terminal", "调试模式 (vConsole)", model.settings["debugMode"]?.flag == true) { _ in
+                state.navigate(.debug)
+            }
+            separator
+            row("Info", "关于", "", .about)
+        }
+        group("退出与重置") {
+            VStack(alignment: .leading, spacing: 12) {
+                Text("清空本地数据并移除 D1+KV / WebDAV 配置，恢复到首次使用状态。")
+                    .font(.system(size: 12)).foregroundStyle(Color.secondaryInk)
+                Button {
+                    state.confirmation = .logout
+                } label: {
+                    Text("退出并清空本地数据").font(.system(size: 14, weight: .medium)).foregroundStyle(Color.negative)
+                        .frame(maxWidth: .infinity, minHeight: 44).background(
+                            Color.negative.opacity(0.1), in: RoundedRectangle(cornerRadius: 12))
+                }.disabled(state.busy)
+            }.padding(16)
+        }
+    }
+
+    private var hapticSlider: some View {
+        VStack(spacing: 4) {
+            HStack {
+                Text("强度")
+                Spacer()
+                Text(["弱", "中", "强"][strength - 1])
+            }
+            Slider(
+                value: Binding(
+                    get: { Double(strength) }, set: { state.update(["hapticStrength": .number(Decimal(Int($0)))]) }
+                ), in: 1...3, step: 1
+            ).accessibilityLabel("强度")
+            HStack {
+                Text("弱")
+                Spacer()
+                Text("中")
+                Spacer()
+                Text("强")
+            }
+        }.font(.system(size: 12)).foregroundStyle(Color.secondaryInk).padding(.leading, 56).padding(.trailing, 16)
+            .padding(.bottom, 16)
+    }
+    private func group<Content: View>(_ title: String, @ViewBuilder content: () -> Content) -> some View {
+        VStack(alignment: .leading, spacing: 8) {
+            Text(title).font(.system(size: 12, weight: .semibold)).tracking(0.6).foregroundStyle(
+                Color.secondaryInk)
+            VStack(spacing: 0, content: content).originalCard()
+        }
+    }
+    private func label(_ icon: String, _ title: String, _ caption: String = "") -> some View {
+        HStack(spacing: 12) {
+            LedgerIcon(icon, 16).foregroundStyle(accent).frame(width: 28, height: 28)
+                .background(accent.opacity(0.1), in: RoundedRectangle(cornerRadius: 8))
+            VStack(alignment: .leading, spacing: 2) {
+                Text(title).font(.system(size: 14, weight: .medium))
+                if !caption.isEmpty { Text(caption).font(.system(size: 12)).foregroundStyle(Color.secondaryInk) }
+            }
+        }
+    }
+    private func row(_ icon: String, _ title: String, _ detail: String, _ destination: SettingsDestination?)
+        -> some View
+    {
+        Button {
+            if let destination { state.navigate(destination) } else { model.overlay = .syncLog }
+        } label: {
+            HStack(spacing: 8) {
+                label(icon, title).layoutPriority(1)
+                Spacer(minLength: 0)
+                if !detail.isEmpty {
+                    Text(detail).lineLimit(1).font(.system(size: 12)).foregroundStyle(Color.secondaryInk)
+                }
+                LedgerIcon("ChevronRight", 16).foregroundStyle(Color.secondaryInk.opacity(0.5))
+            }.padding(16).contentShape(Rectangle())
+        }
+    }
+    private func toggle(
+        _ icon: String, _ title: String, _ on: Bool, _ caption: String = "", change: @escaping (Bool) -> Void
+    ) -> some View {
+        Toggle(isOn: Binding(get: { on }, set: change)) { label(icon, title, caption) }
+            .padding(.horizontal, 16).frame(minHeight: 60)
+    }
+}
+
+struct SettingsCloudButton: View {
+    let model: LedgerHomeModel
+    var full = false
+    var body: some View {
+        let indicator = SyncIndicator(input: model.input, status: model.syncStatus)
+        Button {
+            if model.input?.loggedIn == true {
+                model.overlay = .syncLog
+            } else {
+                model.errorMessage = "请先在“设置 > 云同步与备份”登录账号。"
+            }
+        } label: {
+            HStack(spacing: 8) {
+                if indicator.icon == "RefreshCw" {
+                    TimelineView(.animation) { frame in
+                        LedgerIcon(indicator.icon, 20).foregroundStyle(indicator.color)
+                            .rotationEffect(
+                                .degrees(
+                                    360
+                                        * frame.date.timeIntervalSinceReferenceDate.truncatingRemainder(
+                                            dividingBy: 1)))
+                    }
+                } else {
+                    LedgerIcon(indicator.icon, 20).foregroundStyle(indicator.color)
+                }
+                if full { Text(indicator.label).lineLimit(1).font(.system(size: 14, weight: .medium)) }
+            }.padding(full ? 12 : 8).frame(maxWidth: full ? .infinity : nil)
+                .background(full ? Color.disc : Color.panel.opacity(0.5)).background(.ultraThinMaterial)
+                .clipShape(RoundedRectangle(cornerRadius: full ? 12 : 18)).smallShadow()
+                .overlay(alignment: .topTrailing) {
+                    if indicator.count > 0 {
+                        Text(indicator.count > 9 ? "9+" : "\(indicator.count)").font(
+                            .system(size: 10, weight: .bold)
+                        )
+                        .foregroundStyle(.white).padding(.horizontal, 4).frame(minWidth: 16, minHeight: 16)
+                        .background(Color(0xf97316), in: Capsule()).offset(x: 4, y: -4)
+                    }
+                }
+        }.accessibilityLabel(indicator.label)
+    }
+}
