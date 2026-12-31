@@ -5,7 +5,19 @@ struct SettingsView: View {
     let model: LedgerHomeModel
     @Bindable var state: SettingsModel
     let safe: EdgeInsets
-    private var security: Bool { state.destination == .security }
+    private var subpage: SettingsDestination? {
+        switch state.destination {
+        case .security, .ai: state.destination
+        default: nil
+        }
+    }
+    private var title: String {
+        switch subpage {
+        case .security: "云同步与备份"
+        case .ai: "AI 助手"
+        default: "设置"
+        }
+    }
     private var accent: Color { Color(uiColor: model.tint) }
     private var books: [Fields] { model.input?.books ?? [] }
     private var separator: some View { Color.disc.frame(height: 1) }
@@ -18,14 +30,18 @@ struct SettingsView: View {
     var body: some View {
         ZStack(alignment: .top) {
             ScrollView {
-                VStack(spacing: 24) {
-                    if security {
-                        SecurityView(model: model, state: state)
-                    } else {
-                        root
-                    }
-                }.padding(.horizontal, 16).padding(.top, safe.top + 72 + 16).padding(.bottom, safe.bottom + 96)
-            }.scrollIndicators(.hidden).scrollDismissesKeyboard(.interactively).id(security)
+                if subpage == .ai, let editor = state.assistantEditor {
+                    AssistantSettingsView(editor: editor, accent: accent)
+                        .padding(.horizontal, 16).padding(.top, safe.top + 72).padding(
+                            .bottom, safe.bottom + 96 + 32
+                        )
+                        .task(id: model.input?.generation) { await editor.load() }
+                } else {
+                    VStack(spacing: 24) {
+                        if subpage == .security { SecurityView(model: model, state: state) } else { root }
+                    }.padding(.horizontal, 16).padding(.top, safe.top + 72 + 16).padding(.bottom, safe.bottom + 96)
+                }
+            }.scrollIndicators(.hidden).scrollDismissesKeyboard(.interactively).id(subpage)
             header
         }.background(Color.page)
             .alert(item: $state.confirmation) { request in
@@ -46,9 +62,9 @@ struct SettingsView: View {
 
     private var header: some View {
         ZStack {
-            Text(security ? "云同步与备份" : "设置").font(.system(size: 16, weight: .semibold))
+            Text(title).font(.system(size: 16, weight: .semibold))
             HStack {
-                if security {
+                if subpage != nil {
                     Button {
                         state.navigate(nil)
                     } label: {
@@ -59,7 +75,7 @@ struct SettingsView: View {
                     }.foregroundStyle(accent)
                 }
                 Spacer()
-                if !security { SettingsCloudButton(model: model) }
+                if subpage == nil { SettingsCloudButton(model: model) }
             }.padding(.horizontal, 16)
         }.frame(height: 56).padding(.top, safe.top)
             .background(Color.page.opacity(0.8)).background(.ultraThinMaterial)

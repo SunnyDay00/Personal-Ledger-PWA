@@ -121,6 +121,7 @@ extension LedgerDatabase {
                 if settings["categoryGroupVisibility"] == nil || settings["categoryGroupVisibility"] == .null {
                     settings["categoryGroupVisibility"] = current["categoryGroupVisibility"]
                 }
+                try reconcileAssistantConfiguration(&settings, current: current, dataset: dataset)
                 try putSettings(settings, dataset: dataset)
             }
             let fallback = try rows(.ledgers).first?.text("id") ?? "default"

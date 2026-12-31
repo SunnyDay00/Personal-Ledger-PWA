@@ -289,6 +289,7 @@ public struct LedgerSyncStatus: Sendable {
     }
 
     func selectAssistant(_ enabled: Bool) {
+        if tab == .settings { preferences.navigate(nil) }
         if !enabled && assistantMounted { chat.close() }
         ledgerDraft = LedgerDraft()
         if enabled { stats = StatsSelection() }

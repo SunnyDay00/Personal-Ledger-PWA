@@ -293,6 +293,25 @@ final class HomeReview: XCTestCase {
         model.settingsDestination = .defaultLedger
         try await record("32-选择默认账本", window, model)
         model.settingsDestination = nil
+        model.settingsDestination = .ai
+        try await record("33-助手设置未配置", window, model)
+        let editor = try XCTUnwrap(model.preferences.assistantEditor)
+        XCTAssertTrue(!editor.loading && !editor.saved && editor.choice == .flash)
+        editor.edit("offline-review-only")
+        await editor.select(.pro)
+        try await record("34-切换模型保留未保存输入", window, model)
+        XCTAssertTrue(editor.canSave && !editor.saved && !editor.revealing)
+        await editor.save()
+        XCTAssertEqual(editor.confirmation, .consent)
+        await editor.confirm(.consent, for: editor.draftID)
+        window.overrideUserInterfaceStyle = .dark
+        try await record("35-助手密钥已保存深色", window, model)
+        XCTAssertTrue(editor.saved && !editor.canSave && editor.choice == .pro)
+        editor.confirmation = .remove
+        await editor.confirm(.remove, for: editor.draftID)
+        try await record("36-助手密钥已删除", window, model)
+        XCTAssertTrue(!editor.saved && editor.choice == .pro)
+        model.settingsDestination = nil
     }
 
     @MainActor private static func unexpectedRoute() -> EmptyView {

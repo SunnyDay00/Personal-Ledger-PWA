@@ -77,6 +77,9 @@ extension LedgerDatabase {
                     changes = remote["data"]?.object ?? remote
                 }
                 let disabled = settings["backupReminderDays"]?.millis == 0
+                if changes["aiConfig"] != nil {
+                    try reconcileAssistantConfiguration(&changes, current: settings, dataset: dataset)
+                }
                 for key in CloudFormat.settingsKeys {
                     if let field = changes[key] { settings[key] = field }
                 }

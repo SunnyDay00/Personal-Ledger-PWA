@@ -83,7 +83,8 @@ public struct LedgerShell<Page: View, Overlay: View>: View {
             }
         case .ledgers: ledgerManagement(safe: safe)
         case .settings:
-            if let target = model.settingsDestination, target != .security, target != .defaultLedger {
+            if let target = model.settingsDestination, target != .security, target != .defaultLedger, target != .ai
+            {
                 page(.settings)
             } else {
                 SettingsView(model: model, state: model.preferences, safe: safe)

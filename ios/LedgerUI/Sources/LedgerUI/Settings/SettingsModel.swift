@@ -86,6 +86,7 @@ struct BackupSchedule {
         }
     }
     private(set) var destination: SettingsDestination?
+    private(set) var assistantEditor: AssistantSettingsModel?
     private(set) var job: Job?
     private(set) var original: DAVForm?
     private var savedTiming = SyncTiming()
@@ -113,6 +114,11 @@ struct BackupSchedule {
     }
     func navigate(_ page: SettingsDestination?) {
         generation = UUID()
+        assistantEditor?.close()
+        assistantEditor = nil
+        if page == .ai, let home {
+            assistantEditor = AssistantSettingsModel(home: home, database: database)
+        }
         destination = page
         confirmation = nil
         login = LoginForm()

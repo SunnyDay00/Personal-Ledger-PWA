@@ -4,16 +4,16 @@ public struct AssistantAccess: Equatable, Sendable {
     public let configured: Bool
     public let consented: Bool
     public let model: String
-    public var modelName: String { model == "deepseek-v4-pro" ? "DeepSeek V4 Pro" : "DeepSeek V4 Flash" }
+    public var modelName: String { (AssistantChoice(rawValue: model) ?? .flash).name }
     let revision: Int64
     let dataset: String
 
-    init(_ config: Fields, dataset: String) {
-        self.dataset = dataset
-        revision = config.updated
-        configured = !config.text("apiKey").trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
-        consented = (config["dataConsentAt"]?.millis ?? 0) > 0
-        model = config.text("model") == "deepseek-v4-pro" ? "deepseek-v4-pro" : "deepseek-v4-flash"
+    init(_ config: AssistantConfiguration) {
+        dataset = config.dataset
+        revision = config.revision
+        configured = !config.key.isEmpty
+        consented = config.consentAt != nil
+        model = config.choice.rawValue
     }
 }
 
@@ -138,35 +138,25 @@ struct AssistantStream: Sendable {
 
 extension LedgerDatabase {
     public func assistantAccess() throws -> AssistantAccess {
-        try AssistantAccess(localSettings()["aiConfig"]?.object ?? [:], dataset: activeID())
+        try AssistantAccess(assistantConfiguration())
     }
 
     public func acceptAssistantConsent(_ access: AssistantAccess, at time: Int64) throws -> AssistantAccess {
-        let dataset = try activeID()
-        guard access.configured, try assistantAccess() == access, time > 0 else {
+        let config = try assistantConfiguration()
+        guard access.configured, AssistantAccess(config) == access, time > 0 else {
             throw LedgerFailure.sourceChanged
         }
-        var values = try localSettings()["aiConfig"]?.object ?? [:]
-        values["id"] = .string("main")
-        values["provider"] = .string("deepseek")
-        values["model"] = .string(access.model)
-        values["dataConsentAt"] = .number(Decimal(time))
-        values["updatedAt"] = .number(Decimal(time))
-        let edit = LocalEdit(.settings, id: "main", changes: ["aiConfig": .object(values)])
-        try storage.transaction {
-            try writeValidated([edit], dataset: dataset, time: time)
-            try storage.save(dataset, .aiConfig, SourceRecord(id: "main", value: values))
-        }
-        return try assistantAccess()
+        if access.consented { return access }
+        return try AssistantAccess(
+            changeAssistantConfiguration(.saveKey(config.key, consent: true), replacing: config, at: time))
     }
 
     func assistantClient(_ expected: AssistantAccess, needsConsent: Bool = true) throws -> AssistantClient {
         try Task.checkCancellation()
-        let config = try localSettings()["aiConfig"]?.object ?? [:]
-        guard try AssistantAccess(config, dataset: activeID()) == expected, expected.configured,
+        let config = try assistantConfiguration()
+        guard AssistantAccess(config) == expected, expected.configured,
             !needsConsent || expected.consented
         else { throw LedgerFailure.sourceChanged }
-        return AssistantClient(
-            key: config.text("apiKey").trimmingCharacters(in: .whitespacesAndNewlines), model: expected.model)
+        return AssistantClient(key: config.key, model: expected.model)
     }
 }

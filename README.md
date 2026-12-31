@@ -12,7 +12,9 @@
 
 [底栏账本管理](ios/LedgerUI/Sources/LedgerUI/Ledgers) 沿用右上角加号和页内创建表单。支持记账本、买卖本和原有 61 种显示货币。点卡片切换账本，按全账本流水汇总金额和笔数。只有非当前账本显示删除入口。确认后在本机软删除该账本及所属流水，保留分类、分组和图片。设置里的多账本编辑及 CSV 导入导出按独立入口另行接入。
 
-[AI 数据助手](ios/LedgerUI/Sources/LedgerUI/Assistant) 沿用底栏第二个位置的长按菜单。支持历史抽屉、对话管理、推荐问题、离线查看、停止、重试、复制与查询依据。切到其他底栏页面后保留会话和进行中的问答。未配置时沿原路径转到设置标签，设置中的 AI 配置页按 S03 另行接入。
+[AI 数据助手](ios/LedgerUI/Sources/LedgerUI/Assistant) 沿用底栏第二个位置的长按菜单。支持历史抽屉、对话管理、推荐问题、离线查看、停止、重试、复制与查询依据。切到其他底栏页面后保留会话和进行中的问答。未配置时沿原路径转到设置标签，再从管理分组打开 AI 助手。
+
+[AI 助手设置](ios/LedgerUI/Sources/LedgerUI/Settings/AssistantSettingsView.swift) 已接通 DeepSeek V4 Flash 和 Pro、密钥显隐、模型可用性测试、知情同意、保存、删除及七段使用说明。切换模型即时保存，输入中的新密钥需单独确认保存。删除会清空本机两份配置中的密钥和同意时间，保留对话。沿用原账号和 WebDAV 的配置格式。客户端比较 AI 配置更新时间，防止较旧的备份带回已删除的密钥。
 
 [助手查询与回答](ios/LedgerCore/Sources/LedgerCore/AssistantAnswer.swift) 只提供目录、交易明细、聚合统计和买卖本统计四类只读工具。历史保存在本机加密库。沿用原有 DeepSeek 接口与知情同意设置，提问时可向模型发送问题、对话上下文和需要的查询结果，不上传整库或附件。主动点“换一批”可在线获取不含账本数据的推荐问题。迁移、打开页面和恢复历史不自动请求模型。开发核对期间未访问模型或真实账本。
 
@@ -20,7 +22,7 @@
 
 [账号同步](ios/LedgerCore/Sources/LedgerCore/AccountSync.swift) 沿用原账号接口、字段白名单、图片键与增量回执。首次全量读取失败时停止接管，防止误向已有账号上传全量本机数据。[WebDAV 备份与恢复](ios/LedgerCore/Sources/LedgerCore/Backup.swift) 都会先读取、合并，再写回变化的文件。沿用旧版文件与配置范围，备份可含 WebDAV 密码和 AI 密钥。新代码尚未接管旧应用，也未用真实服务器验证。
 
-[首页、录入、统计、账本、助手和设置验收代码](ios/LedgerUI/Tests/LedgerUITests/HomeReview.swift) 用合成数据加载正式 SwiftUI 视图，预留三十二个 iOS 验收场景。目前仅完成源码和离线检查，尚未编译、运行或确认视觉效果。
+[首页、录入、统计、账本、助手和设置验收代码](ios/LedgerUI/Tests/LedgerUITests/HomeReview.swift) 用合成数据加载正式 SwiftUI 视图，预留三十六个 iOS 验收场景。目前仅完成源码和离线检查，尚未编译、运行或确认视觉效果。
 
 本分支不调整已部署的 Worker、服务端表结构、对象键名或备份格式。原版源码及以下说明保留作历史行为和协议的核对依据。重签安装可能改变应用标识，请保留旧安装和本机数据，避免卸载、退出账号或清空数据。
 
