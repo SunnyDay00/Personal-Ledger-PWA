@@ -237,6 +237,27 @@ public struct LedgerSyncStatus: Sendable {
         return LedgerRemoval(ledger: ledger, transactions: input.rows)
     }
 
+    func changeCategories(_ action: CategoryChange, in snapshot: CategoryCatalog) async throws -> CategoryResult {
+        guard !saving else { throw LedgerFailure.busy }
+        saving = true
+        defer { saving = false }
+        await navigationWrite?.value
+        guard currentLedgerID == snapshot.id, tab == .settings, settingsDestination == .categories else {
+            throw CategoryIssue.changed
+        }
+        let result = try await database.changeCategories(action, in: snapshot, at: Date.now.ms)
+        if result.removed > 0, let token = undoToken { expireUndo(token) }
+        switch action {
+        case .move: play(.tick, haptic: .light)
+        case .remove, .removeGroups: play(.delete, haptic: .medium)
+        case .transfer, .group: play(.success, haptic: .success)
+        case .save(let draft) where draft.id == nil: play(.success, haptic: .success)
+        default: break
+        }
+        await refresh()
+        return result
+    }
+
     func saveSettingsLedger(_ form: LedgerEditor) async throws {
         guard !saving else { throw LedgerFailure.busy }
         saving = true

@@ -13,6 +13,7 @@ let package = Package(
                 .copy("Resources/deepseek-logo.png"), .copy("Resources/Lucide.json"),
                 .copy("Resources/Lucide-LICENSE.txt"),
                 .copy("Resources/LedgerTypes"),
+                .copy("Resources/CategoryIcons.json"),
             ]),
         .testTarget(
             name: "LedgerUITests", dependencies: ["LedgerUI", "LedgerCore"], resources: [.process("Resources")]),

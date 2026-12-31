@@ -33,9 +33,14 @@ extension LedgerDatabase {
     }
 
     /// Called only inside a storage transaction, including entry saves with images.
-    func writeValidated(_ edits: [LocalEdit], dataset: String, time: Int64, logOnly: LocalTable? = nil) throws {
+    func writeValidated(
+        _ edits: [LocalEdit], dataset: String, time: Int64, logOnly: LocalTable? = nil,
+        logOperations: Bool = true
+    ) throws {
         for edit in edits {
-            try persist(edit, dataset: dataset, now: time, logOperation: logOnly == nil || edit.table == logOnly)
+            try persist(
+                edit, dataset: dataset, now: time,
+                logOperation: logOperations && (logOnly == nil || edit.table == logOnly))
         }
         try validateEdits(edits, dataset: dataset)
     }

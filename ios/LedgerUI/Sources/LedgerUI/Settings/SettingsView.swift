@@ -7,7 +7,7 @@ struct SettingsView: View {
     let safe: EdgeInsets
     private var subpage: SettingsDestination? {
         switch state.destination {
-        case .security, .ai, .ledgers: state.destination
+        case .security, .ai, .ledgers, .categories: state.destination
         default: nil
         }
     }
@@ -16,6 +16,7 @@ struct SettingsView: View {
         case .security: "云同步与备份"
         case .ai: "AI 助手"
         case .ledgers: "账本管理"
+        case .categories: "分类管理"
         default: "设置"
         }
     }
@@ -30,23 +31,30 @@ struct SettingsView: View {
 
     var body: some View {
         ZStack(alignment: .top) {
-            ScrollView {
-                if subpage == .ledgers, let page = state.bookSettings {
-                    BookSettingsView(model: model, state: page)
-                        .padding(.horizontal, 16).padding(.top, safe.top + 72 + 16).padding(
+            if subpage == .categories, let page = state.categorySettings {
+                CategorySettingsView(model: model, state: page, safe: safe)
+                    .task(id: model.input?.generation) { await page.load() }
+                    .id(model.currentLedgerID)
+            } else {
+                ScrollView {
+                    if subpage == .ledgers, let page = state.bookSettings {
+                        BookSettingsView(model: model, state: page)
+                            .padding(.horizontal, 16).padding(.top, safe.top + 72 + 16).padding(
+                                .bottom, safe.bottom + 96)
+                    } else if subpage == .ai, let editor = state.assistantEditor {
+                        AssistantSettingsView(editor: editor, accent: accent)
+                            .padding(.horizontal, 16).padding(.top, safe.top + 72).padding(
+                                .bottom, safe.bottom + 96 + 32
+                            )
+                            .task(id: model.input?.generation) { await editor.load() }
+                    } else {
+                        VStack(spacing: 24) {
+                            if subpage == .security { SecurityView(model: model, state: state) } else { root }
+                        }.padding(.horizontal, 16).padding(.top, safe.top + 72 + 16).padding(
                             .bottom, safe.bottom + 96)
-                } else if subpage == .ai, let editor = state.assistantEditor {
-                    AssistantSettingsView(editor: editor, accent: accent)
-                        .padding(.horizontal, 16).padding(.top, safe.top + 72).padding(
-                            .bottom, safe.bottom + 96 + 32
-                        )
-                        .task(id: model.input?.generation) { await editor.load() }
-                } else {
-                    VStack(spacing: 24) {
-                        if subpage == .security { SecurityView(model: model, state: state) } else { root }
-                    }.padding(.horizontal, 16).padding(.top, safe.top + 72 + 16).padding(.bottom, safe.bottom + 96)
-                }
-            }.scrollIndicators(.hidden).scrollDismissesKeyboard(.interactively).id(subpage)
+                    }
+                }.scrollIndicators(.hidden).scrollDismissesKeyboard(.interactively).id(subpage)
+            }
             header
         }.background(Color.page)
             .alert(item: $state.confirmation) { request in

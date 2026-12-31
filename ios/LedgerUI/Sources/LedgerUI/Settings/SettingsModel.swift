@@ -88,6 +88,7 @@ struct BackupSchedule {
     private(set) var destination: SettingsDestination?
     private(set) var assistantEditor: AssistantSettingsModel?
     private(set) var bookSettings: BookSettingsModel?
+    private(set) var categorySettings: CategorySettingsModel?
     private(set) var job: Job?
     private(set) var original: DAVForm?
     private var savedTiming = SyncTiming()
@@ -119,6 +120,11 @@ struct BackupSchedule {
         assistantEditor = nil
         bookSettings?.close()
         bookSettings = nil
+        categorySettings?.close()
+        categorySettings = nil
+        if page == .categories, let home {
+            categorySettings = CategorySettingsModel(home: home, database: database)
+        }
         if page == .ledgers, let home {
             bookSettings = BookSettingsModel(home: home, database: database)
         }

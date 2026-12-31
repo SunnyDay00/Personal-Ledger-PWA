@@ -333,6 +333,54 @@ final class HomeReview: XCTestCase {
         books.cancel()
         model.settingsDestination = nil
         XCTAssertNil(model.preferences.bookSettings)
+        try await recordCategories(window, model)
+    }
+
+    @MainActor private func recordCategories(_ window: UIWindow, _ model: LedgerHomeModel) async throws {
+        XCTAssertTrue(model.switchBook("life"))
+        model.settingsDestination = .categories
+        let page = try XCTUnwrap(model.preferences.categorySettings)
+        await page.load()
+        try await record("41-当前账本分类排序", window, model)
+        let data = try XCTUnwrap(page.catalog)
+        XCTAssertEqual(data.id, "life")
+        XCTAssertTrue(page.sorting && !page.onlyUngrouped)
+        page.onlyUngrouped = true
+        try await record("42-未归组筛选空状态", window, model)
+        XCTAssertTrue(data.categories("expense", ungrouped: true).isEmpty)
+        page.onlyUngrouped = false
+        page.openGroup(try XCTUnwrap(data.groups.first))
+        try await record("43-编辑分类组", window, model)
+        XCTAssertEqual(page.group.members.count, 2)
+        page.dismiss()
+        page.sorting = false
+        try await record("44-分类删除模式", window, model)
+        page.ask(.remove("food"))
+        page.target = "bus"
+        XCTAssertEqual(page.panel, .transfer("food"))
+        try await record("45-转移使用中的分类", window, model)
+        page.dismiss()
+        page.openCategory()
+        try await record("46-添加支出分类和图标", window, model)
+        page.dismiss()
+        model.settingsDestination = nil
+        XCTAssertTrue(model.switchBook("trade"))
+        model.settingsDestination = .categories
+        let trade = try XCTUnwrap(model.preferences.categorySettings)
+        await trade.load()
+        window.overrideUserInterfaceStyle = .dark
+        try await record("47-买卖类目深色", window, model)
+        let goods = try XCTUnwrap(trade.catalog?.items.first)
+        trade.sorting = false
+        trade.openCategory(goods)
+        try await record("48-编辑买卖类目锁定物品类型", window, model)
+        trade.dismiss()
+        trade.ask(.remove("goods"))
+        try await record("49-无可用转移目标", window, model)
+        trade.dismiss()
+        model.settingsDestination = nil
+        window.overrideUserInterfaceStyle = .light
+        XCTAssertTrue(model.switchBook("life"))
     }
 
     @MainActor private static func unexpectedRoute() -> EmptyView {
