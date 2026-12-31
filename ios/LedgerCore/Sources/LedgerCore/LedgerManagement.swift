@@ -5,6 +5,28 @@ public enum LedgerManagementError: Error, Equatable, Sendable {
     case currentLedger
     case invalidName
     case invalidCurrency
+    case invalidTheme
+    case lockedType
+}
+
+public struct LedgerEditor: Sendable, Equatable {
+    public static let themes = [
+        "#007AFF", "#FF9500", "#34C759", "#AF52DE", "#FF2D55", "#5856D6", "#5AC8FA", "#FFCC00",
+    ]
+    public let original: Fields?
+    public var name: String
+    public var theme: String
+    public var currency: String
+    public var kind: LedgerKind
+
+    public init(_ ledger: Fields? = nil) {
+        original = ledger
+        name = ledger?.text("name") ?? ""
+        theme = ledger?.text("themeColor") ?? "#007AFF"
+        let code = ledger?.text("displayCurrency") ?? ""
+        currency = code.isEmpty ? "CNY" : code
+        kind = ledger?.tradeBook == true ? .trading : .accounting
+    }
 }
 
 /// Capture exactly the ledger and live transactions the user saw before confirming removal.
@@ -36,15 +58,25 @@ extension LedgerDatabase {
     /// The original bottom-tab form always starts with the default blue theme.
     /// New ledger, initial categories, operation, outbox and lastLedgerId commit together.
     public func createLedger(name: String, kind: LedgerKind, currency: String, at time: Int64) throws -> String {
-        let title = name.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !title.isEmpty else { throw LedgerManagementError.invalidName }
+        try insertLedger(
+            name.trimmingCharacters(in: .whitespacesAndNewlines),
+            kind: kind, currency: currency, theme: "#007AFF", at: time)
+    }
+
+    private func insertLedger(
+        _ title: String, kind: LedgerKind, currency: String, theme: String, at time: Int64
+    ) throws -> String {
+        guard !title.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {
+            throw LedgerManagementError.invalidName
+        }
         guard LedgerCurrencies.names[currency] != nil else { throw LedgerManagementError.invalidCurrency }
+        guard LedgerEditor.themes.contains(theme) else { throw LedgerManagementError.invalidTheme }
         let dataset = try activeID()
         let id = UUID().uuidString.lowercased()
         let ledger = LocalEdit(
             .ledgers, id: id,
             changes: [
-                "name": .string(title), "themeColor": .string("#007AFF"), "ledgerType": .string(kind.rawValue),
+                "name": .string(title), "themeColor": .string(theme), "ledgerType": .string(kind.rawValue),
                 "displayCurrency": .string(currency), "createdAt": .number(Decimal(time)),
                 "isDeleted": .bool(false),
             ])
@@ -61,14 +93,64 @@ extension LedgerDatabase {
         return id
     }
 
+    /// Editing a ledger never changes the current selection or replaces its categories.
+    @discardableResult public func saveLedgerFromSettings(_ form: LedgerEditor, at time: Int64) throws -> String {
+        guard let expected = form.original else {
+            return try insertLedger(
+                form.name, kind: form.kind, currency: form.currency, theme: form.theme, at: time)
+        }
+        let name = form.name
+        guard !name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {
+            throw LedgerManagementError.invalidName
+        }
+        guard LedgerCurrencies.names[form.currency] != nil else { throw LedgerManagementError.invalidCurrency }
+        guard form.theme == expected.text("themeColor") || LedgerEditor.themes.contains(form.theme) else {
+            throw LedgerManagementError.invalidTheme
+        }
+        let dataset = try activeID()
+        let id = try expected.required("id")
+        try storage.transaction {
+            guard !expected.deleted, let stored = try storage.records(dataset, .ledgers, id: id).first,
+                CloudFormat.local(stored.value, table: .ledgers) == expected
+            else { throw LedgerFailure.sourceChanged }
+            if (form.kind == .trading) != expected.tradeBook,
+                try rows(.transactions).contains(where: { !$0.deleted && $0.text("ledgerId") == id })
+            {
+                throw LedgerManagementError.lockedType
+            }
+            let edit = LocalEdit(
+                .ledgers, id: id,
+                changes: [
+                    "name": .string(name), "themeColor": .string(form.theme),
+                    "ledgerType": .string(form.kind.rawValue), "displayCurrency": .string(form.currency),
+                ])
+            try writeValidated([edit], dataset: dataset, time: time)
+        }
+        return id
+    }
+
     /// P18 only permits removal of another ledger. The settings editor has a separate flow.
     public func deleteInactiveLedger(_ request: LedgerRemoval, currentID: String, at time: Int64) throws {
+        try removeLedger(request, currentID: currentID, nextID: currentID, at: time)
+    }
+
+    public func deleteLedgerFromSettings(
+        _ request: LedgerRemoval, currentID: String, firstRemainingID: String, at time: Int64
+    ) throws {
+        let nextID = request.id == currentID ? firstRemainingID : currentID
+        try removeLedger(request, currentID: currentID, nextID: nextID, at: time)
+    }
+
+    private func removeLedger(_ request: LedgerRemoval, currentID: String, nextID: String, at time: Int64) throws {
         let dataset = try activeID()
         try storage.transaction {
             let books = try rows(.ledgers).filter { !$0.deleted }
             guard books.count > 1 else { throw LedgerManagementError.lastLedger }
-            guard !request.id.isEmpty, request.id != currentID else { throw LedgerManagementError.currentLedger }
+            guard !request.id.isEmpty, request.id != currentID || nextID != currentID else {
+                throw LedgerManagementError.currentLedger
+            }
             guard books.contains(where: { $0["id"] == .string(currentID) }),
+                books.contains(where: { $0["id"] == .string(nextID) }), nextID != request.id,
                 books.contains(request.ledger)
             else { throw LedgerFailure.sourceChanged }
             let remembered = try storage.records(dataset, .preferences, id: "lastLedgerId").first?.value["raw"]?
@@ -88,7 +170,7 @@ extension LedgerDatabase {
                 edits.append(LocalEdit(.transactions, id: try row.required("id"), changes: deletion))
             }
             try writeValidated(edits, dataset: dataset, time: time, logOnly: .ledgers)
-            try remember(.ledger(currentID))
+            try remember(.ledger(nextID))
         }
     }
 }

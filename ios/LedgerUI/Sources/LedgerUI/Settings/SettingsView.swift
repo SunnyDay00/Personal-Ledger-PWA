@@ -7,7 +7,7 @@ struct SettingsView: View {
     let safe: EdgeInsets
     private var subpage: SettingsDestination? {
         switch state.destination {
-        case .security, .ai: state.destination
+        case .security, .ai, .ledgers: state.destination
         default: nil
         }
     }
@@ -15,6 +15,7 @@ struct SettingsView: View {
         switch subpage {
         case .security: "云同步与备份"
         case .ai: "AI 助手"
+        case .ledgers: "账本管理"
         default: "设置"
         }
     }
@@ -30,7 +31,11 @@ struct SettingsView: View {
     var body: some View {
         ZStack(alignment: .top) {
             ScrollView {
-                if subpage == .ai, let editor = state.assistantEditor {
+                if subpage == .ledgers, let page = state.bookSettings {
+                    BookSettingsView(model: model, state: page)
+                        .padding(.horizontal, 16).padding(.top, safe.top + 72 + 16).padding(
+                            .bottom, safe.bottom + 96)
+                } else if subpage == .ai, let editor = state.assistantEditor {
                     AssistantSettingsView(editor: editor, accent: accent)
                         .padding(.horizontal, 16).padding(.top, safe.top + 72).padding(
                             .bottom, safe.bottom + 96 + 32
@@ -76,6 +81,11 @@ struct SettingsView: View {
                 }
                 Spacer()
                 if subpage == nil { SettingsCloudButton(model: model) }
+                if subpage == .ledgers, let page = state.bookSettings {
+                    Button("新建") { page.open(nil) }
+                        .font(.system(size: 14, weight: .medium)).foregroundStyle(accent)
+                        .disabled(page.busy || model.saving)
+                }
             }.padding(.horizontal, 16)
         }.frame(height: 56).padding(.top, safe.top)
             .background(Color.page.opacity(0.8)).background(.ultraThinMaterial)

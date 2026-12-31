@@ -312,6 +312,27 @@ final class HomeReview: XCTestCase {
         try await record("36-助手密钥已删除", window, model)
         XCTAssertTrue(!editor.saved && editor.choice == .pro)
         model.settingsDestination = nil
+        window.overrideUserInterfaceStyle = .light
+        model.settingsDestination = .ledgers
+        let books = try XCTUnwrap(model.preferences.bookSettings)
+        try await record("37-多账本管理与日期筛选", window, model)
+        books.open(nil)
+        XCTAssertEqual(books.form.kind, .accounting)
+        try await record("38-新建记账本", window, model)
+        books.form.kind = .trading
+        books.form.name = "库存"
+        books.form.theme = "#FF9500"
+        window.overrideUserInterfaceStyle = .dark
+        try await record("39-新建买卖本深色", window, model)
+        books.cancel()
+        window.overrideUserInterfaceStyle = .light
+        let life = try XCTUnwrap(model.input?.books.first(where: { $0.recordID == "life" }))
+        books.open(life)
+        XCTAssertTrue(books.locked)
+        try await record("40-编辑账本已有流水锁定类型", window, model)
+        books.cancel()
+        model.settingsDestination = nil
+        XCTAssertNil(model.preferences.bookSettings)
     }
 
     @MainActor private static func unexpectedRoute() -> EmptyView {

@@ -99,27 +99,35 @@ struct ChipRows: Layout {
     }
 }
 
-private struct SearchDateControl: View {
+struct SearchDateControl: View {
     let label: String
     @Binding var day: SearchDay?
+    var stacked = false
     @State private var showing = false
     @State private var chosen = Date.now
 
+    private var title: String { stacked ? label : label + "日期" }
+
     var body: some View {
-        HStack(spacing: 8) {
-            Text(label).font(.system(size: 12)).foregroundStyle(Color.secondaryInk)
-                .frame(width: 48, alignment: .leading)
+        let layout =
+            stacked
+            ? AnyLayout(VStackLayout(alignment: .leading, spacing: 4)) : AnyLayout(HStackLayout(spacing: 8))
+        layout {
+            Text(label).font(.system(size: 12, weight: stacked ? .medium : .regular)).foregroundStyle(
+                Color.secondaryInk
+            )
+            .frame(width: stacked ? nil : 48, alignment: .leading).padding(.leading, stacked ? 4 : 0)
             Button {
                 chosen = day?.date() ?? .now
                 showing = true
             } label: {
                 Text(day?.text ?? "").font(.system(size: 14))
                     .frame(maxWidth: .infinity, alignment: .leading)
-                    .padding(.horizontal, 12).frame(height: 36)
-                    .background(Color.disc, in: RoundedRectangle(cornerRadius: 8))
+                    .padding(.horizontal, 12).frame(height: stacked ? 44 : 36)
+                    .background(Color.disc, in: RoundedRectangle(cornerRadius: stacked ? 12 : 8))
                     .contentShape(Rectangle())
             }
-            .accessibilityLabel(label + "日期")
+            .accessibilityLabel(title)
         }
         .sheet(isPresented: $showing) {
             VStack {
@@ -129,7 +137,7 @@ private struct SearchDateControl: View {
                         showing = false
                     }
                     Spacer()
-                    Text(label + "日期").fontWeight(.medium)
+                    Text(title).fontWeight(.medium)
                     Spacer()
                     Button("完成") {
                         day = SearchDay(chosen)

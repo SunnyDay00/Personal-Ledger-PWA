@@ -88,6 +88,7 @@ struct SyncLogView: View {
 
 struct DefaultLedgerPicker: View {
     let model: LedgerHomeModel
+    @State private var optionsHeight: CGFloat?
     var body: some View {
         GeometryReader { geometry in
             ZStack {
@@ -104,24 +105,32 @@ struct DefaultLedgerPicker: View {
                             LedgerIcon("X", 20).foregroundStyle(Color.secondaryInk).padding(4)
                         }
                         .accessibilityLabel("关闭")
-                    }.padding(16).background(Color.disc.opacity(0.5))
+                    }.padding(16).background(Color.pair(0xf9fafb, 0x27272a).opacity(0.5))
+                        .overlay(alignment: .bottom) { Color.border.frame(height: 1) }
                     ScrollView {
-                        VStack(spacing: 4) {
-                            choice("", "上次使用 (自动)")
-                            Color.border.frame(height: 1)
-                            ForEach(model.input?.books ?? [], id: \.recordID) { book in
-                                choice(book.recordID, book["name"]?.string ?? "")
-                            }
-                        }.padding(8)
-                    }.scrollBounceBehavior(.basedOnSize).frame(
-                        height: min(
-                            geometry.size.height * 0.6, CGFloat((model.input?.books.count ?? 0) + 1) * 48 + 21))
+                        options.onGeometryChange(for: CGFloat.self) {
+                            $0.size.height
+                        } action: {
+                            optionsHeight = $0
+                        }
+                    }.scrollBounceBehavior(.basedOnSize)
+                        .frame(height: min(geometry.size.height * 0.6, optionsHeight ?? geometry.size.height))
                 }.frame(maxWidth: 384).background(Color.card, in: RoundedRectangle(cornerRadius: 16))
                     .clipShape(RoundedRectangle(cornerRadius: 16)).shadow(radius: 20).padding(16)
             }
         }.accessibilityAddTraits(.isModal)
     }
-    private func choice(_ id: String, _ name: String) -> some View {
+    private var options: some View {
+        VStack(spacing: 0) {
+            choice("", "上次使用 (自动)").padding(.bottom, 4)
+            Color.border.frame(height: 1).padding(8)
+            ForEach(model.input?.books ?? [], id: \.recordID) { book in
+                choice(book.recordID, book["name"]?.string ?? "", theme: book["themeColor"]?.string)
+                    .padding(.bottom, 4)
+            }
+        }.padding(8)
+    }
+    private func choice(_ id: String, _ name: String, theme: String? = nil) -> some View {
         let selected = id == (model.settings["defaultLedgerId"]?.string ?? "")
         let accent = Color(uiColor: model.tint)
         return Button {
@@ -130,12 +139,17 @@ struct DefaultLedgerPicker: View {
             model.play(.click)
         } label: {
             HStack(spacing: 12) {
-                LedgerIcon(id.isEmpty ? "Clock" : "Book", 20)
-                Text(name).font(.system(size: 14, weight: selected ? .medium : .regular))
+                if id.isEmpty {
+                    LedgerIcon("Clock", 20)
+                } else {
+                    Circle().fill(Color(Int((theme ?? "").dropFirst(), radix: 16) ?? 0x007aff))
+                        .frame(width: 12, height: 12)
+                }
+                Text(name).font(.system(size: 16, weight: selected ? .medium : .regular))
                 Spacer()
                 if selected { LedgerIcon("Check", 16) }
             }.padding(12).foregroundStyle(selected ? accent : Color.ink)
                 .background(selected ? accent.opacity(0.1) : .clear, in: RoundedRectangle(cornerRadius: 12))
-        }
+        }.accessibilityAddTraits(selected ? .isSelected : [])
     }
 }

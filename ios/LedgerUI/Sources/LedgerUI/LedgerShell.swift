@@ -42,6 +42,11 @@ public struct LedgerShell<Page: View, Overlay: View>: View {
                 if model.tab == .settings && model.settingsDestination == .defaultLedger {
                     DefaultLedgerPicker(model: model).zIndex(4)
                 }
+                if model.tab == .settings, let state = model.preferences.bookSettings, state.presenting {
+                    BookEditorView(model: model, state: state, safe: safe)
+                        .ignoresSafeArea(.container, edges: .vertical)
+                        .transition(state.form.original == nil ? .move(edge: .bottom) : .opacity).zIndex(5)
+                }
             }
             .animation(.easeOut(duration: 0.3), value: model.routes.hidesBar)
             .animation(.easeOut(duration: 0.2), value: model.routes.viewingImages)
@@ -83,7 +88,8 @@ public struct LedgerShell<Page: View, Overlay: View>: View {
             }
         case .ledgers: ledgerManagement(safe: safe)
         case .settings:
-            if let target = model.settingsDestination, target != .security, target != .defaultLedger, target != .ai
+            if let target = model.settingsDestination, target != .security, target != .defaultLedger,
+                target != .ai, target != .ledgers
             {
                 page(.settings)
             } else {

@@ -99,7 +99,8 @@ class LedgerChecks(unittest.TestCase):
                      "db.syncQueue.bulkPut", "type: 'SET_LEDGER'", "Created ledger:"]:
             self.assertIn(text, original)
         self.assertIn("themeColor: '#007AFF'", reference)
-        self.assertIn('"themeColor": .string("#007AFF")', storage)
+        self.assertIn('theme: "#007AFF"', storage.split("func createLedger")[1].split("private func insertLedger")[0])
+        self.assertIn('"themeColor": .string(theme)', storage)
         for key in ["buyCurrency", "sellCurrency"]:
             self.assertIn('values["' + key + '"] = .string("CNY")', template)
         create = storage.split("func createLedger")[1].split("func deleteInactiveLedger")[0]

@@ -52,6 +52,7 @@ extension LedgerDatabase {
             "customThemeColor", "themeMode", "enableAnimations", "enableHaptics", "hapticStrength",
             "enableSound", "budget", "isFirstRun", "categoryNotes", "categoryGroupVisibility",
             "keypadHeight", "categoryRows", "fontContrast", "defaultLedgerId", "debugMode",
+            "exportStartDate", "exportEndDate",
         ]
         var device: [String: String] = [:]
         for row in try rows(.preferences) {

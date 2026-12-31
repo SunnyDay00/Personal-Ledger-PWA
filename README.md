@@ -10,7 +10,11 @@
 
 [统计和占比明细](ios/LedgerUI/Sources/LedgerUI/Statistics) 已接入底栏第二个位置的统计模式。按周、月、年查看分类或分组占比、柱图和走势，保留原版日均、笔均、频次和极值。买卖本统计第三卡显示结余，首页第三卡显示已实现利润。点扇区或列表打开明细，点流水编辑，点图片预览，长按流水回首页定位。沿用当前账本、汇率和历史批次，不增加网络接口或存储字段。
 
-[底栏账本管理](ios/LedgerUI/Sources/LedgerUI/Ledgers) 沿用右上角加号和页内创建表单。支持记账本、买卖本和原有 61 种显示货币。点卡片切换账本，按全账本流水汇总金额和笔数。只有非当前账本显示删除入口。确认后在本机软删除该账本及所属流水，保留分类、分组和图片。设置里的多账本编辑及 CSV 导入导出按独立入口另行接入。
+[底栏账本管理](ios/LedgerUI/Sources/LedgerUI/Ledgers) 沿用右上角加号和页内创建表单。支持记账本、买卖本和原有 61 种显示货币。点卡片切换账本，按全账本流水汇总金额和笔数。只有非当前账本显示删除入口。确认后在本机软删除该账本及所属流水，保留分类、分组和图片。
+
+[设置中的多账本管理](ios/LedgerUI/Sources/LedgerUI/Settings/BookSettingsView.swift) 保留全屏新建、居中编辑、八种主题色和原版深浅色示意图。有流水后锁定类型。设置页可删除当前账本并切换到首个剩余账本，至少保留一本。默认账本弹层沿用主题色圆点和选中勾，启动仍优先上次使用。
+
+[CSV 导入](ios/LedgerCore/Sources/LedgerCore/LedgerImport.swift) 写入当前账本，[CSV 导出](ios/LedgerCore/Sources/LedgerCore/LedgerExport.swift) 按账本和可选起止日期生成原版 36 列文件。为防误覆盖，手动导入暂按同账本已有 ID 跳过、跨账本冲突重分配 ID 并更新批次引用处理。跳过已删除行，校验失败整批回滚。账号接口、云端存储和 WebDAV 合并规则保持原样。
 
 [AI 数据助手](ios/LedgerUI/Sources/LedgerUI/Assistant) 沿用底栏第二个位置的长按菜单。支持历史抽屉、对话管理、推荐问题、离线查看、停止、重试、复制与查询依据。切到其他底栏页面后保留会话和进行中的问答。未配置时沿原路径转到设置标签，再从管理分组打开 AI 助手。
 
@@ -22,7 +26,7 @@
 
 [账号同步](ios/LedgerCore/Sources/LedgerCore/AccountSync.swift) 沿用原账号接口、字段白名单、图片键与增量回执。首次全量读取失败时停止接管，防止误向已有账号上传全量本机数据。[WebDAV 备份与恢复](ios/LedgerCore/Sources/LedgerCore/Backup.swift) 都会先读取、合并，再写回变化的文件。沿用旧版文件与配置范围，备份可含 WebDAV 密码和 AI 密钥。新代码尚未接管旧应用，也未用真实服务器验证。
 
-[首页、录入、统计、账本、助手和设置验收代码](ios/LedgerUI/Tests/LedgerUITests/HomeReview.swift) 用合成数据加载正式 SwiftUI 视图，预留三十六个 iOS 验收场景。目前仅完成源码和离线检查，尚未编译、运行或确认视觉效果。
+[首页、录入、统计、账本、助手和设置验收代码](ios/LedgerUI/Tests/LedgerUITests/HomeReview.swift) 用合成数据加载正式 SwiftUI 视图，预留四十个 iOS 验收场景。目前仅完成源码和离线检查，尚未编译、运行或确认视觉效果。
 
 本分支不调整已部署的 Worker、服务端表结构、对象键名或备份格式。原版源码及以下说明保留作历史行为和协议的核对依据。重签安装可能改变应用标识，请保留旧安装和本机数据，避免卸载、退出账号或清空数据。
 

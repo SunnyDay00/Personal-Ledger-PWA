@@ -237,18 +237,37 @@ public struct LedgerSyncStatus: Sendable {
         return LedgerRemoval(ledger: ledger, transactions: input.rows)
     }
 
-    func removeLedger(_ removal: LedgerRemoval) async {
-        guard !saving, let current = currentLedgerID, current != removal.id else { return }
+    func saveSettingsLedger(_ form: LedgerEditor) async throws {
+        guard !saving else { throw LedgerFailure.busy }
+        saving = true
+        defer { saving = false }
+        await navigationWrite?.value
+        let id = try await database.saveLedgerFromSettings(form, at: Date.now.ms)
+        if form.original == nil { newlyCreatedID = id }
+        play(.success, haptic: .success)
+        await refresh()
+    }
+
+    func removeLedger(_ removal: LedgerRemoval, fromSettings: Bool = false) async {
+        guard !saving, let current = currentLedgerID, fromSettings || current != removal.id else { return }
         saving = true
         defer { saving = false }
         await navigationWrite?.value
         do {
-            try await database.deleteInactiveLedger(removal, currentID: current, at: Date.now.ms)
+            if fromSettings {
+                guard let next = input?.books.first(where: { $0.recordID != removal.id }) else {
+                    throw LedgerManagementError.lastLedger
+                }
+                try await database.deleteLedgerFromSettings(
+                    removal, currentID: current, firstRemainingID: next.recordID, at: Date.now.ms)
+            } else {
+                try await database.deleteInactiveLedger(removal, currentID: current, at: Date.now.ms)
+            }
             if undoRows.contains(where: { $0["ledgerId"] == .string(removal.id) }) {
                 undoRows = []
                 undoToken = nil
             }
-            play(.delete)
+            play(.delete, haptic: fromSettings ? .medium : nil)
             await refresh()
         } catch LedgerManagementError.lastLedger {
             errorMessage = "至少保留一个账本"

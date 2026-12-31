@@ -152,7 +152,7 @@ extension LedgerDatabase {
         }
     }
 
-    private func validateTrade(_ entry: EntrySave, category: Fields, ledger: String) throws {
+    func validateTrade(_ entry: EntrySave, category: Fields, ledger: String, snapshot: [Fields]? = nil) throws {
         let payload = entry.fields
         let id = try payload.required("categoryId")
         let buy = payload["type"] == .string("expense")
@@ -182,7 +182,7 @@ extension LedgerDatabase {
             }
             return
         }
-        let relevant = try rows(.transactions).filter {
+        let relevant = try (snapshot ?? rows(.transactions)).filter {
             !$0.deleted && $0["id"] != .string(entry.id) && $0["ledgerId"] == .string(ledger)
                 && $0["categoryId"] == .string(id)
         }

@@ -119,12 +119,37 @@ enum BackupCSV {
         return rows
     }
 
+    struct Row: Sendable {
+        var transaction: Fields
+        let category: Fields
+    }
+
     static func decode(_ data: Data) throws -> [Fields] {
+        try read(data, importTarget: nil).map(\.transaction)
+    }
+
+    static func forImport(_ data: Data, ledgerID: String) throws -> [Row] {
+        let encoding: String.Encoding
+        if data.starts(with: [0xff, 0xfe]) {
+            encoding = .utf16LittleEndian
+        } else if data.starts(with: [0xfe, 0xff]) {
+            encoding = .utf16BigEndian
+        } else {
+            encoding = .utf8
+        }
+        guard let text = String(data: data, encoding: encoding) else { throw LedgerFileError.invalidFile }
+        let rows = try read(Data(text.utf8), importTarget: ledgerID)
+        guard !rows.isEmpty else { throw LedgerFileError.invalidFile }
+        return rows
+    }
+
+    private static func read(_ data: Data, importTarget: String?) throws -> [Row] {
         let rows = try parse(data)
         guard let raw = rows.first else { throw LedgerFailure.invalidRecord }
         let headers = raw.map { $0.trimmingCharacters(in: .whitespaces) }
         let modern = headers.contains("Time") || headers.contains("dateTs")
-        guard Set(headers).count == headers.count, headers.contains("id"), headers.contains("ledgerId"),
+        guard Set(headers).count == headers.count,
+            importTarget != nil || (headers.contains("id") && headers.contains("ledgerId")),
             headers.contains(modern ? "Amount" : "amount"), modern || headers.contains("date")
         else {
             throw LedgerFailure.invalidRecord
@@ -143,15 +168,19 @@ enum BackupCSV {
                 else { throw LedgerFailure.invalidRecord }
                 return .number(number)
             }
-            let id = value("id")
-            let ledger = value("ledgerId")
+            let id = importTarget != nil && value("id").isEmpty ? UUID().uuidString.lowercased() : value("id")
+            let ledger = importTarget ?? value("ledgerId")
             var type = value(modern ? "rawType" : "type")
+            if importTarget != nil {
+                if ["支出", "买入"].contains(type) { type = "expense" }
+                if ["收入", "卖出"].contains(type) { type = "income" }
+            }
             if type.isEmpty {
                 if ["收入", "卖出"].contains(value("Type")) { type = "income" }
                 if ["支出", "买入"].contains(value("Type")) { type = "expense" }
             }
             var stamp = Int64(value(modern ? "dateTs" : "date"))
-            if stamp == nil, let time = clock.date(from: value("Time")) {
+            if stamp == nil || (importTarget != nil && stamp == 0), let time = clock.date(from: value("Time")) {
                 stamp = Int64(time.timeIntervalSince1970 * 1000)
             }
             guard !id.isEmpty, !ledger.isEmpty, ["income", "expense"].contains(type), let date = stamp else {
@@ -176,7 +205,24 @@ enum BackupCSV {
             for key in arrays where !value(key).isEmpty {
                 item[key] = .array(try decoder.decode([LedgerValue].self, from: Data(value(key).utf8)))
             }
-            return item
+            var category: Fields = [:]
+            if importTarget != nil {
+                let name = value("Category").trimmingCharacters(in: .whitespacesAndNewlines)
+                category["name"] = .string(name.isEmpty ? value("categoryId") : name)
+                for key in ["buyFeeRate", "sellFeeRate", "buyCurrency", "sellCurrency", "tradeItemType"] {
+                    let field = "category" + key.prefix(1).uppercased() + String(key.dropFirst())
+                    if value(field).isEmpty { continue }
+                    if key.hasSuffix("Rate") {
+                        category[key] = try numeric(field)
+                    } else {
+                        category[key] = .string(value(field))
+                    }
+                }
+                if category["tradeItemType"] == .string("card_key") {
+                    category["tradeItemType"] = .string("cardKey")
+                }
+            }
+            return Row(transaction: item, category: category)
         }
     }
 }
