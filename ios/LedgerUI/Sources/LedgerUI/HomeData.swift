@@ -28,8 +28,9 @@ struct HomeInput: Sendable {
     var lastFailure: String?
     var account: AccountPreferences?
     var pendingRevision: Int64?
-    var automaticCount = 0
-    var activeCount = 0
+    var automaticRules: [AutoRecordRule] = []
+    var automaticCount: Int { automaticRules.count }
+    var activeCount: Int { automaticRules.filter(\.enabled).count }
     var shortcutCount = 0
 
     var selectedBook: Fields? {
@@ -87,7 +88,7 @@ extension LedgerDatabase {
             queued: queue.count,
             lastFailure: failed ? (log?["message"]?.string ?? "请查看同步日志") : nil,
             account: accountPreferences(), pendingRevision: queue.compactMap { $0["updatedAt"]?.millis }.max(),
-            automaticCount: rules.count, activeCount: rules.filter { $0.object?["enabled"]?.flag == true }.count,
+            automaticRules: AutoRecordRule.list(rules),
             shortcutCount: min(4, settings["homeQuickActions"]?.array?.count ?? 0))
     }
 }

@@ -18,6 +18,8 @@
 
 [原生分类管理](ios/LedgerUI/Sources/LedgerUI/Settings/CategorySettingsView.swift) 仅管理当前账本。普通本保留分组、记账页分组显隐、未归组筛选和四列拖动排序。删除模式可以编辑分类或转移关联账目。买卖本保留物品类型、买卖手续费和各自货币。分类编辑沿用原 13 组 176 个图标。清理重复项时跳过其他账本引用的旧分类，普通商品和卡密分开处理。[分类转移](ios/LedgerCore/Sources/LedgerCore/CategoryTransfer.swift) 同步处理流水、分组、自动规则、备注和待同步项，不改云端存储方式。
 
+[自动记录](ios/LedgerUI/Sources/LedgerUI/Settings/AutoRecordsView.swift) 沿用原版的四项摘要、全部启停菜单、逐条操作和[两步表单](ios/LedgerUI/Sources/LedgerUI/Settings/AutoRecordEditor.swift)。仅普通记账本可用。停用期间不记账，重新开启会从上次执行时间或创建时间补记。已编辑或已删除的同日流水保持原样。原生应用在前台按本地时间检查，沿用原 `autoRecords` 设置和同步队列。
+
 [AI 数据助手](ios/LedgerUI/Sources/LedgerUI/Assistant) 沿用底栏第二个位置的长按菜单。支持历史抽屉、对话管理、推荐问题、离线查看、停止、重试、复制与查询依据。切到其他底栏页面后保留会话和进行中的问答。未配置时沿原路径转到设置标签，再从管理分组打开 AI 助手。
 
 [AI 助手设置](ios/LedgerUI/Sources/LedgerUI/Settings/AssistantSettingsView.swift) 已接通 DeepSeek V4 Flash 和 Pro、密钥显隐、模型可用性测试、知情同意、保存、删除及七段使用说明。切换模型即时保存，输入中的新密钥需单独确认保存。删除会清空本机两份配置中的密钥和同意时间，保留对话。沿用原账号和 WebDAV 的配置格式。客户端比较 AI 配置更新时间，防止较旧的备份带回已删除的密钥。
@@ -28,7 +30,7 @@
 
 [账号同步](ios/LedgerCore/Sources/LedgerCore/AccountSync.swift) 沿用原账号接口、字段白名单、图片键与增量回执。首次全量读取失败时停止接管，防止误向已有账号上传全量本机数据。[WebDAV 备份与恢复](ios/LedgerCore/Sources/LedgerCore/Backup.swift) 都会先读取、合并，再写回变化的文件。沿用旧版文件与配置范围，备份可含 WebDAV 密码和 AI 密钥。新代码尚未接管旧应用，也未用真实服务器验证。
 
-[首页、录入、统计、账本、助手和设置验收代码](ios/LedgerUI/Tests/LedgerUITests/HomeReview.swift) 用合成数据加载正式 SwiftUI 视图，预留四十九个 iOS 验收场景。目前仅完成源码和离线检查，尚未编译、运行或确认视觉效果。
+[首页、录入、统计、账本、助手和设置验收代码](ios/LedgerUI/Tests/LedgerUITests/HomeReview.swift) 用合成数据加载正式 SwiftUI 视图，预留五十六个 iOS 验收场景。目前仅完成源码和离线检查，尚未编译、运行或确认视觉效果。
 
 本分支不调整已部署的 Worker、服务端表结构、对象键名或备份格式。原版源码及以下说明保留作历史行为和协议的核对依据。重签安装可能改变应用标识，请保留旧安装和本机数据，避免卸载、退出账号或清空数据。
 

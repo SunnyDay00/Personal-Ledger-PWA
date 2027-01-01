@@ -53,6 +53,10 @@ public struct LedgerShell<Page: View, Overlay: View>: View {
                     CategoryPanels(model: model, state: state, catalog: catalog, safe: safe)
                         .ignoresSafeArea(.container, edges: .vertical).zIndex(5)
                 }
+                if model.tab == .settings, let state = model.preferences.autoRecords, state.presenting {
+                    AutoRecordEditor(state: state, accent: Color(uiColor: model.tint), safe: safe)
+                        .ignoresSafeArea(.container, edges: .vertical).transition(.opacity).zIndex(5)
+                }
             }
             .animation(.easeOut(duration: 0.3), value: model.routes.hidesBar)
             .animation(.easeOut(duration: 0.2), value: model.routes.viewingImages)
@@ -95,7 +99,7 @@ public struct LedgerShell<Page: View, Overlay: View>: View {
         case .ledgers: ledgerManagement(safe: safe)
         case .settings:
             if let target = model.settingsDestination, target != .security, target != .defaultLedger,
-                target != .ai, target != .ledgers, target != .categories
+                target != .ai, target != .ledgers, target != .categories, target != .autoRecords
             {
                 page(.settings)
             } else {

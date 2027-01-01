@@ -258,6 +258,21 @@ public struct LedgerSyncStatus: Sendable {
         return result
     }
 
+    func changeAutoRecords(_ action: AutoRecordChange) async throws {
+        guard !saving, tab == .settings, settingsDestination == .autoRecords else { throw AutoRecordIssue.changed }
+        saving = true
+        defer { saving = false }
+        let changed = try await database.changeAutoRecords(action, at: Date.now.ms)
+        if changed {
+            switch action {
+            case .save: play(.success, haptic: .light)
+            case .toggle, .all: play(.tick, haptic: .light)
+            case .delete: play(.delete, haptic: .medium)
+            }
+        }
+        await refresh()
+    }
+
     func saveSettingsLedger(_ form: LedgerEditor) async throws {
         guard !saving else { throw LedgerFailure.busy }
         saving = true

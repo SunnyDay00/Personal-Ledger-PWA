@@ -334,6 +334,7 @@ final class HomeReview: XCTestCase {
         model.settingsDestination = nil
         XCTAssertNil(model.preferences.bookSettings)
         try await recordCategories(window, model)
+        try await recordAutoRecords(window, model)
     }
 
     @MainActor private func recordCategories(_ window: UIWindow, _ model: LedgerHomeModel) async throws {
@@ -381,6 +382,45 @@ final class HomeReview: XCTestCase {
         model.settingsDestination = nil
         window.overrideUserInterfaceStyle = .light
         XCTAssertTrue(model.switchBook("life"))
+    }
+
+    @MainActor private func recordAutoRecords(_ window: UIWindow, _ model: LedgerHomeModel) async throws {
+        model.settingsDestination = .autoRecords
+        let page = try XCTUnwrap(model.preferences.autoRecords)
+        XCTAssertTrue(page.list.rows.isEmpty)
+        try await record("50-自动记录空列表", window, model)
+        page.open()
+        page.draft.name = "每周通勤"
+        page.draft.icon = "Bus"
+        XCTAssertEqual(page.draft.ledgerID, "life")
+        try await record("51-自动记录基本信息", window, model)
+        page.next()
+        page.draft.categoryID = "bus"
+        page.draft.amount = "18.50"
+        page.draft.schedule.kind = .weekly
+        page.draft.schedule.weekdays = [1, 3, 5]
+        try await record("52-每周多选记录规则", window, model)
+        await page.apply(.save(page.draft))
+        let rule = try XCTUnwrap(page.list.rows.first?.rule)
+        XCTAssertFalse(page.presenting)
+        XCTAssertEqual(page.list.enabled, 1)
+        try await record("53-自动记录列表与摘要", window, model)
+        page.bulkMenu = true
+        try await record("54-自动记录全部启停菜单", window, model)
+        page.open(rule)
+        page.next()
+        page.draft.schedule.kind = .monthly
+        page.draft.schedule.dayOfMonth = 31
+        window.overrideUserInterfaceStyle = .dark
+        try await record("55-编辑每月日期深色", window, model)
+        page.dismiss()
+        window.overrideUserInterfaceStyle = .light
+        await page.apply(.all(false, expected: page.list.rows.map(\.rule)))
+        XCTAssertEqual(page.list.enabled, 0)
+        XCTAssertEqual(page.list.expense, Decimal(185) / 10)
+        try await record("56-关闭后保留自动记录金额", window, model)
+        model.settingsDestination = nil
+        XCTAssertNil(model.preferences.autoRecords)
     }
 
     @MainActor private static func unexpectedRoute() -> EmptyView {

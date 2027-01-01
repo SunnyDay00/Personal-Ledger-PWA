@@ -78,17 +78,24 @@ struct BackupSchedule {
     @ObservationIgnored private var sendAt: Date?
     @ObservationIgnored private var checkAt = Date.distantPast
     @ObservationIgnored private var validationNeeded = true
+    @ObservationIgnored private var nextAutomaticCheck = Date.distantPast
+    @ObservationIgnored private var lastAutomaticGeneration: UUID?
+    @ObservationIgnored private var runningAutomatic = false
     private var validating = false
     var active = true {
         didSet {
             checkAt = .distantPast
-            if active { validationNeeded = true }
+            if active {
+                validationNeeded = true
+                nextAutomaticCheck = .distantPast
+            }
         }
     }
     private(set) var destination: SettingsDestination?
     private(set) var assistantEditor: AssistantSettingsModel?
     private(set) var bookSettings: BookSettingsModel?
     private(set) var categorySettings: CategorySettingsModel?
+    private(set) var autoRecords: AutoRecordModel?
     private(set) var job: Job?
     private(set) var original: DAVForm?
     private var savedTiming = SyncTiming()
@@ -110,6 +117,8 @@ struct BackupSchedule {
         writing?.cancel()
         writing = nil
         schedule = BackupSchedule()
+        lastAutomaticGeneration = nil
+        nextAutomaticCheck = .distantPast
         lastRevision = nil
         sendAt = nil
         validationNeeded = true
@@ -122,6 +131,9 @@ struct BackupSchedule {
         bookSettings = nil
         categorySettings?.close()
         categorySettings = nil
+        autoRecords?.close()
+        autoRecords = nil
+        if page == .autoRecords, let home { autoRecords = AutoRecordModel(home: home) }
         if page == .categories, let home {
             categorySettings = CategorySettingsModel(home: home, database: database)
         }
@@ -287,6 +299,30 @@ struct BackupSchedule {
         }
     }
 
+    /// Rules run locally even when offline. The shell checks again on resume or a catalog change.
+    private func runAutomaticIfNeeded(_ home: LedgerHomeModel, now: Date) async -> Bool {
+        guard active, !runningAutomatic, let input = home.input, input.activeCount > 0,
+            now >= nextAutomaticCheck || lastAutomaticGeneration != input.generation
+        else { return false }
+        runningAutomatic = true
+        defer { runningAutomatic = false }
+        lastAutomaticGeneration = input.generation
+        nextAutomaticCheck = now.addingTimeInterval(60)
+        do {
+            let run = try await database.runAutoRecords(at: now.ms)
+            guard run.advanced > 0 else { return false }
+            await home.refresh()
+            return true
+        } catch LedgerFailure.busy {
+            nextAutomaticCheck = now.addingTimeInterval(1)
+        } catch is CancellationError {
+            return true
+        } catch {
+            if home.errorMessage == nil { home.errorMessage = "自动记录保存失败，将在下次检查时重试。" }
+        }
+        return false
+    }
+
     func tick(now: Date) async {
         guard !busy, let home, let account = home.input?.account, !account.needsSetup, !home.saving else { return }
         let online = home.syncStatus.online
@@ -307,6 +343,9 @@ struct BackupSchedule {
                 checkAt = now.addingTimeInterval(10)
             }
             return
+        }
+        if account.username == nil || !online || !validationNeeded {
+            if await runAutomaticIfNeeded(home, now: now) { return }
         }
         guard online else { return }
         if let next = schedule.due, next <= now {

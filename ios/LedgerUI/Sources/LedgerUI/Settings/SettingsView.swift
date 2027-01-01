@@ -7,7 +7,7 @@ struct SettingsView: View {
     let safe: EdgeInsets
     private var subpage: SettingsDestination? {
         switch state.destination {
-        case .security, .ai, .ledgers, .categories: state.destination
+        case .security, .ai, .ledgers, .categories, .autoRecords: state.destination
         default: nil
         }
     }
@@ -17,6 +17,7 @@ struct SettingsView: View {
         case .ai: "AI 助手"
         case .ledgers: "账本管理"
         case .categories: "分类管理"
+        case .autoRecords: "自动记录"
         default: "设置"
         }
     }
@@ -37,7 +38,11 @@ struct SettingsView: View {
                     .id(model.currentLedgerID)
             } else {
                 ScrollView {
-                    if subpage == .ledgers, let page = state.bookSettings {
+                    if subpage == .autoRecords, let page = state.autoRecords {
+                        AutoRecordsView(state: page, accent: accent)
+                            .padding(.horizontal, 16).padding(.top, safe.top + 72 + 12).padding(
+                                .bottom, safe.bottom + 96 + 40)
+                    } else if subpage == .ledgers, let page = state.bookSettings {
                         BookSettingsView(model: model, state: page)
                             .padding(.horizontal, 16).padding(.top, safe.top + 72 + 16).padding(
                                 .bottom, safe.bottom + 96)
@@ -89,6 +94,11 @@ struct SettingsView: View {
                 }
                 Spacer()
                 if subpage == nil { SettingsCloudButton(model: model) }
+                if subpage == .autoRecords, let page = state.autoRecords {
+                    Button("新建") { page.open() }
+                        .font(.system(size: 14, weight: .medium)).foregroundStyle(accent)
+                        .disabled(page.busy || model.saving)
+                }
                 if subpage == .ledgers, let page = state.bookSettings {
                     Button("新建") { page.open(nil) }
                         .font(.system(size: 14, weight: .medium)).foregroundStyle(accent)

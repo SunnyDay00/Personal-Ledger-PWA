@@ -84,7 +84,9 @@ extension LedgerDatabase {
         }
     }
 
-    private func persist(_ edit: LocalEdit, dataset: String, now: Int64, logOperation: Bool = true) throws {
+    private func persist(
+        _ edit: LocalEdit, dataset: String, now: Int64, logOperation: Bool = true, logDetails: String? = nil
+    ) throws {
         guard let kind = edit.table.entity, !edit.id.isEmpty, now > 0 else { throw LedgerFailure.invalidRecord }
         let previous = try storage.records(dataset, edit.table, id: edit.id).first?.value ?? [:]
         var value = CloudFormat.local(previous, table: edit.table)
@@ -129,6 +131,7 @@ extension LedgerDatabase {
             "type": .string(value.deleted ? "delete" : (previous.isEmpty ? "add" : "edit")),
         ]
         log["ledgerId"] = value["ledgerId"] ?? .string(edit.table == .ledgers ? edit.id : "System")
+        if let logDetails { log["details"] = .string(logDetails) }
         if edit.table == .ledgers, let name = value["name"]?.string {
             let prefix = value.deleted ? "删除账本：" : (previous.isEmpty ? "Created ledger: " : "编辑账本：")
             log["details"] = .string(prefix + name)
@@ -139,49 +142,74 @@ extension LedgerDatabase {
     /// Caller supplies device time for deterministic foreground and resume runs.
     @discardableResult
     public func catchUp(at now: Int64, zone: TimeZone = .current) throws -> Int {
+        try runAutoRecords(at: now, zone: zone).added
+    }
+
+    /// Report cursor-only changes too. A matching transaction may already exist on this device.
+    public func runAutoRecords(at now: Int64, zone: TimeZone = .current) throws -> AutoRecordRun {
+        guard !transferring else { throw LedgerFailure.busy }
         let dataset = try activeID()
         return try storage.transaction {
-            let main = try storage.records(dataset, .settings, id: "main").first?.value
-            guard var rules = main?["value"]?.object?["autoRecords"]?.array else { return 0 }
+            try Task.checkCancellation()
+            let settings = try rawSettings(dataset)
+            let account = AccountPreferences(settings)
+            guard !account.needsSetup, (account.expiry ?? Int64.max) > now,
+                var rules = settings["autoRecords"]?.array
+            else { return AutoRecordRun() }
             var added = [LocalEdit]()
-            var changed = false
-            for index in rules.indices {
-                guard var rule = rules[index].object, rule["enabled"]?.flag == true,
-                    let name = rule["name"]?.string, let ledger = rule["ledgerId"]?.string,
-                    let category = rule["categoryId"]?.string,
-                    let book = try storage.records(dataset, .ledgers, id: ledger).first?.value,
-                    !book.deleted, book["ledgerType"] != .string("trading"),
-                    let cat = try storage.records(dataset, .categories, id: category).first?.value,
-                    !cat.deleted, cat["ledgerId"] == .string(ledger), cat["type"] == rule["type"],
-                    let amount = rule["amount"]?.number, amount > 0
-                else { continue }
-                let due = try Schedule.occurrences(rule, now: now, zone: zone)
+            var result = AutoRecordRun()
+            let previousNotes = settings["categoryNotes"]?.object ?? [:]
+            var notes = previousNotes
+            for (index, item) in AutoRecordRule.indexed(rules) where item.enabled {
+                try Task.checkCancellation()
+                guard var rule = rules[index].object, item.createdAt > 0, rule.updated < Int64.max else {
+                    continue
+                }
+                do {
+                    try validateAutoRecord(
+                        ledger: item.ledgerID, category: item.categoryID, type: item.type, dataset: dataset)
+                } catch is AutoRecordIssue { continue }
+                let due = try Schedule.occurrences(
+                    item.schedule, ruleID: item.id, anchor: max(item.createdAt, item.lastRunAt), now: now,
+                    zone: zone)
                 guard let last = due.last else { continue }
+                let label = item.type == "income" ? "收入" : "支出"
+                let details = "Add \(label) \(NSDecimalNumber(decimal: item.amount).stringValue)"
                 for entry in due {
+                    try Task.checkCancellation()
                     // Includes tombstones. A user's deletion wins over catch-up.
                     if try !storage.records(dataset, .transactions, id: entry.id).isEmpty { continue }
                     let changes: Fields = [
-                        "ledgerId": .string(ledger), "categoryId": .string(category),
-                        "amount": .number(amount), "date": .number(Decimal(entry.time)),
-                        "note": .string(name), "type": rule["type"] ?? .null,
+                        "ledgerId": .string(item.ledgerID), "categoryId": .string(item.categoryID),
+                        "amount": .number(item.amount), "date": .number(Decimal(entry.time)),
+                        "note": .string(item.name), "type": .string(item.type),
                         "attachments": .array([]), "isDeleted": .bool(false),
                     ]
                     let edit = LocalEdit(.transactions, id: entry.id, changes: changes)
-                    try persist(edit, dataset: dataset, now: now)
+                    try persist(edit, dataset: dataset, now: now, logDetails: details)
                     added.append(edit)
+                    if settings["categoryNotes"] == nil || settings["categoryNotes"]?.object != nil {
+                        let previous = notes[item.categoryID]?.array ?? []
+                        let note = LedgerValue.string(item.name)
+                        notes[item.categoryID] = .array([note] + Array(previous.filter { $0 != note }.prefix(9)))
+                    }
                 }
                 rule["lastRunAt"] = .number(Decimal(last.time))
-                rule["updatedAt"] = .number(Decimal(now))
+                rule["updatedAt"] = .number(Decimal(max(now, rule.updated + 1)))
                 rules[index] = .object(rule)
-                changed = true
+                result.advanced += 1
             }
-            if changed {
+            if result.advanced > 0 {
                 try validateEdits(added, dataset: dataset)
+                var changes: Fields = ["autoRecords": .array(rules)]
+                if notes != previousNotes { changes["categoryNotes"] = .object(notes) }
                 try persist(
-                    LocalEdit(.settings, id: "main", changes: ["autoRecords": .array(rules)]),
-                    dataset: dataset, now: now)
+                    LocalEdit(.settings, id: "main", changes: changes), dataset: dataset, now: now,
+                    logOperation: false)
             }
-            return added.count
+            try Task.checkCancellation()
+            result.added = added.count
+            return result
         }
     }
 }
@@ -194,16 +222,18 @@ enum Schedule {
         guard let schedule = rule["schedule"]?.object, let kind = schedule["kind"]?.string,
             ["daily", "weekly", "monthly"].contains(kind)
         else { throw LedgerFailure.invalidRecord }
+        return try occurrences(AutoRecordSchedule(schedule), ruleID: ruleID, anchor: anchor, now: now, zone: zone)
+    }
+
+    static func occurrences(
+        _ schedule: AutoRecordSchedule, ruleID: String, anchor: Int64, now: Int64, zone: TimeZone
+    ) throws -> [(id: String, time: Int64)] {
+        guard anchor > 0, anchor < now else { return [] }
         var calendar = Calendar(identifier: .gregorian)
         calendar.timeZone = zone
-        let parts = (schedule["time"]?.string ?? "").split(separator: ":").compactMap { Int($0) }
-        let valid = parts.count == 2 && (0...23).contains(parts[0]) && (0...59).contains(parts[1])
-        let hour = valid ? parts[0] : 8
-        let minute = valid ? parts[1] : 0
-        let day = Int(max(1, min(31, schedule["dayOfMonth"]?.millis ?? 1)))
-        let weekdays = schedule["weekdays"]?.array?.compactMap { $0.millis } ?? []
-        let allowed = Set(weekdays.isEmpty ? [1] : weekdays)
-        let monthly = kind == "monthly"
+        let parts = schedule.time.split(separator: ":").compactMap { Int($0) }
+        guard parts.count == 2 else { throw AutoRecordIssue.time }
+        let monthly = schedule.kind == .monthly
         let step: Calendar.Component = monthly ? .month : .day
         let start = Date(timeIntervalSince1970: Double(anchor) / 1000)
         guard var cursor = calendar.dateInterval(of: step, for: start)?.start else {
@@ -216,10 +246,10 @@ enum Schedule {
                 guard let days = calendar.range(of: .day, in: .month, for: cursor) else {
                     throw LedgerFailure.invalidRecord
                 }
-                d.day = min(day, days.count)
+                d.day = min(schedule.dayOfMonth, days.count)
             }
-            d.hour = hour
-            d.minute = minute
+            d.hour = parts[0]
+            d.minute = parts[1]
             guard let date = calendar.date(from: d), let next = calendar.date(byAdding: step, value: 1, to: cursor)
             else {
                 throw LedgerFailure.invalidRecord
@@ -227,7 +257,8 @@ enum Schedule {
             let timestamp = Int64((date.timeIntervalSince1970 * 1000).rounded())
             if timestamp > now { break }
             if timestamp > anchor
-                && (kind != "weekly" || allowed.contains(Int64(calendar.component(.weekday, from: date) - 1)))
+                && (schedule.kind != .weekly
+                    || schedule.weekdays.contains(calendar.component(.weekday, from: date) - 1))
             {
                 let suffix = String(format: "%04d%02d%02d", d.year ?? 0, d.month ?? 0, d.day ?? 0)
                 output.append(("auto_\(ruleID)_\(suffix)", timestamp))
