@@ -127,10 +127,20 @@ public struct LedgerSyncStatus: Sendable {
     public var period: LedgerMath.Period { query.period }
     public var date: Date { query.date }
     public var showingAssistant: Bool { tab == .stats && assistant }
-    var settings: Fields { input?.settings ?? [:] }
-    var themeMode: String { settings["themeMode"]?.string ?? "auto" }
+    var settings: Fields {
+        let stored = input?.settings ?? [:]
+        let pending = preferences.pendingAppearance
+        return pending.isEmpty ? stored : stored.merging(pending) { _, latest in latest }
+    }
+    var appearance: LedgerAppearance { LedgerAppearance(settings) }
+    var themeMode: String { appearance.mode.rawValue }
+    var entryInput: HomeInput? {
+        guard var value = input else { return nil }
+        value.settings = settings
+        return value
+    }
     var tint: UIColor {
-        let hex = book?.theme ?? ""
+        let hex = preferences.pendingAppearance["customThemeColor"]?.string ?? book?.theme ?? ""
         let rgb = hex.hasPrefix("#") && hex.count == 7 ? Int(hex.dropFirst(), radix: 16) : nil
         return UIColor(rgb: rgb ?? 0x007aff)
     }

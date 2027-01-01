@@ -100,7 +100,7 @@ public struct LedgerShell<Page: View, Overlay: View>: View {
         case .settings:
             if let target = model.settingsDestination, target != .security, target != .defaultLedger,
                 target != .ai, target != .ledgers, target != .categories, target != .autoRecords,
-                target != .storage, target != .history
+                target != .storage, target != .history, target != .theme, target != .layout
             {
                 page(.settings)
             } else {
@@ -139,7 +139,7 @@ public struct LedgerShell<Page: View, Overlay: View>: View {
             AttachmentViewer(keys: keys, load: model.attachment, close: { model.overlay = nil })
                 .transition(.opacity)
         }
-        if let request = model.routes.entry, let input = model.input, let current = model.currentLedgerID {
+        if let request = model.routes.entry, let input = model.entryInput, let current = model.currentLedgerID {
             EntryView(
                 model: model, input: input, current: model.entryTarget ?? current, type: request.type,
                 original: request.original, clipboardImage: model.entryClipboard

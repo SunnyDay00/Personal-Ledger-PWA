@@ -352,6 +352,7 @@ final class HomeReview: XCTestCase {
         XCTAssertTrue(history.isEmpty)
         try await recordEmptyHistory(window, model)
         model.settingsDestination = nil
+        try await recordAppearance(window, model)
     }
 
     @MainActor private func recordCategories(_ window: UIWindow, _ model: LedgerHomeModel) async throws {
@@ -489,6 +490,43 @@ final class HomeReview: XCTestCase {
         try await record("62-操作历史深色", window, model)
         let history = try await model.preferences.operationHistory()
         XCTAssertEqual(history.map(\.type), ["add", "edit", "delete", "restore", "import", "export", "legacy"])
+    }
+
+    @MainActor private func recordAppearance(_ window: UIWindow, _ model: LedgerHomeModel) async throws {
+        let state = model.preferences
+        model.settingsDestination = .theme
+        window.overrideUserInterfaceStyle = .light
+        XCTAssertEqual(model.appearance.mode, .auto)
+        try await record("63-主题跟随系统与八色选择", window, model)
+        window.overrideUserInterfaceStyle = .unspecified
+        state.changeAppearance(.mode(.dark))
+        state.changeAppearance(.color("#AF52DE"))
+        await state.finishSettingsWrites()
+        XCTAssertEqual(model.book?.theme, "#AF52DE")
+        try await record("64-深色模式紫色主题", window, model)
+        state.changeAppearance(.mode(.light))
+        state.changeAppearance(.color("#FF9500"))
+        await state.finishSettingsWrites()
+        try await record("65-浅色模式橙色主题", window, model)
+        model.settingsDestination = .layout
+        try await record("66-键盘高度与分类列数默认值", window, model)
+        state.changeAppearance(.height(20))
+        state.changeAppearance(.columns(4))
+        await state.finishSettingsWrites()
+        try await record("67-界面布局最小值", window, model)
+        state.changeAppearance(.height(60))
+        state.changeAppearance(.columns(6))
+        await state.finishSettingsWrites()
+        try await record("68-界面布局最大值", window, model)
+        model.settingsDestination = nil
+        state.changeAppearance(.contrast(true))
+        model.select(.home)
+        let row = try XCTUnwrap(model.input?.rows.first { $0.recordID == "coffee" })
+        model.overlay = .edit(row)
+        await state.finishSettingsWrites()
+        try await record("69-录入应用新布局和字体增强", window, model)
+        model.overlay = nil
+        model.select(.settings)
     }
 
     @MainActor private static func unexpectedRoute() -> EmptyView {

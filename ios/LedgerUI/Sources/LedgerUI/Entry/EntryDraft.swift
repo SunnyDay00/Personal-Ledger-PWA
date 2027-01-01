@@ -1,6 +1,23 @@
 import Foundation
 import LedgerCore
 
+/// The editor and the two layout controls must interpret the same saved values.
+struct EntryLayout: Equatable, Sendable {
+    static let heights = 20...60
+    static let counts = 4...6
+    let height: Int
+    let columns: Int
+    let highContrast: Bool
+
+    init(_ settings: Fields) {
+        let percent = Int(settings["keypadHeight"]?.millis ?? 40)
+        let count = Int(settings["categoryRows"]?.millis ?? 5)
+        height = min(Self.heights.upperBound, max(Self.heights.lowerBound, percent == 0 ? 40 : percent))
+        columns = min(Self.counts.upperBound, max(Self.counts.lowerBound, count == 0 ? 5 : count))
+        highContrast = settings["fontContrast"] == .string("high")
+    }
+}
+
 struct EntryMessage: LocalizedError {
     let text: String
     init(_ text: String) { self.text = text }
@@ -37,6 +54,7 @@ struct EntryDraft {
     let ledgerID: String
     let trading: Bool
     let settings: Fields
+    let layout: EntryLayout
     let catalog: SearchCatalog
     let lots: [String: [LedgerMath.Lot]]
     let entries: [String: Fields]
@@ -72,6 +90,7 @@ struct EntryDraft {
         self.original = original
         id = original?["id"]?.string ?? UUID().uuidString.lowercased()
         settings = input.settings
+        layout = EntryLayout(input.settings)
         type = original?["type"]?.string.flatMap(LedgerEntryType.init(rawValue:)) ?? requested
         categoryID = original?["categoryId"]?.string
         note = original?["note"]?.string ?? ""
@@ -117,9 +136,9 @@ struct EntryDraft {
     static func formatted(_ value: Decimal) -> String {
         LedgerMoney.format(LedgerMath.rounded(value), code: nil)
     }
-    var columns: Int { min(6, max(4, Int(settings["categoryRows"]?.millis ?? 5))) }
-    var heightPercent: CGFloat { CGFloat(min(60, max(20, settings["keypadHeight"]?.millis ?? 40))) }
-    var highContrast: Bool { settings["fontContrast"] == .string("high") }
+    var columns: Int { layout.columns }
+    var heightPercent: CGFloat { CGFloat(layout.height) }
+    var highContrast: Bool { layout.highContrast }
     var categories: [Fields] {
         catalog.categories.filter { $0["type"]?.string == (trading ? "trade" : type.rawValue) }
     }

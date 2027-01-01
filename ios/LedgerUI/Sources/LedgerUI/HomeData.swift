@@ -154,7 +154,7 @@ struct HomeBook: Sendable {
         id = key
         name = book["name"]?.string ?? ""
         trading = trade
-        let custom = input.settings["customThemeColor"]?.string ?? ""
+        let custom = LedgerAppearance(input.settings).selectedColor
         theme = custom.isEmpty ? (book["themeColor"]?.string ?? "#007AFF") : custom
         groups = input.groups.filter { $0.isLive && $0["ledgerId"]?.string == key }
         let list = input.categories.filter { $0.isLive && $0["ledgerId"]?.string == key }

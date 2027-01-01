@@ -4,25 +4,28 @@ import LedgerCore
 import UIKit
 
 @MainActor final class HomeFeedback {
-    enum Haptic { case light, medium, success }
+    enum Haptic { case light, medium, heavy, success }
     enum Sound { case click, tick, delete, undo, success }
 
     private var players: [Sound: AVAudioPlayer] = [:]
 
-    func play(_ sound: Sound, haptic: Haptic?, settings: Fields) {
-        if settings["enableHaptics"]?.flag != false, let haptic {
-            switch haptic {
-            case .success: UINotificationFeedbackGenerator().notificationOccurred(.success)
-            case .medium:
-                let strength = settings["hapticStrength"]?.number ?? 2
-                UIImpactFeedbackGenerator(style: strength >= 2 ? .heavy : .medium).impactOccurred()
-            case .light:
-                let strength = settings["hapticStrength"]?.number ?? 2
-                let style: UIImpactFeedbackGenerator.FeedbackStyle =
-                    strength >= 3 ? .heavy : (strength >= 2 ? .medium : .light)
-                UIImpactFeedbackGenerator(style: style).impactOccurred()
-            }
+    static func vibrate(_ haptic: Haptic, settings: Fields) {
+        let appearance = LedgerAppearance(settings)
+        guard appearance.haptics else { return }
+        let style: UIImpactFeedbackGenerator.FeedbackStyle
+        switch haptic {
+        case .success:
+            UINotificationFeedbackGenerator().notificationOccurred(.success)
+            return
+        case .light: style = appearance.strength >= 3 ? .heavy : (appearance.strength >= 2 ? .medium : .light)
+        case .medium: style = appearance.strength >= 2 ? .heavy : .medium
+        case .heavy: style = .heavy
         }
+        UIImpactFeedbackGenerator(style: style).impactOccurred()
+    }
+
+    func play(_ sound: Sound, haptic: Haptic?, settings: Fields) {
+        if let haptic { Self.vibrate(haptic, settings: settings) }
         guard settings["enableSound"]?.flag != false else { return }
         if players[sound] == nil { players[sound] = try? AVAudioPlayer(data: waveform(sound)) }
         players[sound]?.currentTime = 0

@@ -7,7 +7,8 @@ struct SettingsView: View {
     let safe: EdgeInsets
     private var subpage: SettingsDestination? {
         switch state.destination {
-        case .security, .ai, .ledgers, .categories, .autoRecords, .storage, .history: state.destination
+        case .security, .ai, .ledgers, .categories, .autoRecords, .storage, .history, .theme, .layout:
+            state.destination
         default: nil
         }
     }
@@ -20,6 +21,8 @@ struct SettingsView: View {
         case .autoRecords: "自动记录"
         case .storage: "存储空间"
         case .history: "操作历史"
+        case .theme: "主题设置"
+        case .layout: "界面布局"
         default: "设置"
         }
     }
@@ -30,7 +33,7 @@ struct SettingsView: View {
         guard let data = model.input, data.automaticCount > 0 else { return "未设置" }
         return "\(data.activeCount) 启用 / \(data.automaticCount) 个"
     }
-    private var strength: Int { min(3, max(1, Int(model.settings["hapticStrength"]?.millis ?? 2))) }
+    private var strength: Int { model.appearance.strength }
 
     var body: some View {
         ZStack(alignment: .top) {
@@ -40,7 +43,12 @@ struct SettingsView: View {
                     .id(model.currentLedgerID)
             } else {
                 ScrollView {
-                    if subpage == .history {
+                    if subpage == .theme || subpage == .layout {
+                        VStack(spacing: 24) {
+                            if subpage == .theme { themeSettings } else { layoutSettings }
+                        }.padding(.horizontal, 32).padding(.top, safe.top + 72 + 16)
+                            .padding(.bottom, safe.bottom + 96 + 40 + 24)
+                    } else if subpage == .history {
                         OperationHistoryView(state: state, generation: model.input?.generation)
                             .padding(.horizontal, 16).padding(.top, safe.top + 72 + 16)
                             .padding(.bottom, safe.bottom + 96 + 32)
@@ -144,26 +152,24 @@ struct SettingsView: View {
             row("ClipboardList", "操作历史", "", .history)
         }
         group("个性化") {
-            row(
-                "Palette", "主题设置", model.themeMode == "auto" ? "跟随系统" : model.themeMode == "dark" ? "深色" : "浅色",
-                .theme)
+            row("Palette", "主题设置", model.appearance.mode.summary, .theme)
             separator
             row("Zap", "快捷方式", "\(model.input?.shortcutCount ?? 0)/4", .shortcuts)
             separator
-            let enabled = model.settings["enableHaptics"]?.flag != false
+            let enabled = model.appearance.haptics
             toggle("Smartphone", "震动反馈", enabled) { on in
-                state.update(["enableHaptics": .bool(on), "hapticStrength": .number(Decimal(on ? strength : 2))])
+                state.changeAppearance(.haptics(on))
             }
             if enabled { hapticSlider }
             separator
-            toggle("Type", "字体增强", model.settings["fontContrast"] == .string("high"), "加深文字颜色，提高对比度") {
-                state.update(["fontContrast": .string($0 ? "high" : "normal")])
+            toggle("Type", "字体增强", model.appearance.layout.highContrast, "加深文字颜色，提高对比度") {
+                state.changeAppearance(.contrast($0))
             }
             separator
             row("Layout", "界面布局", "键盘/网格", .layout)
             separator
-            toggle("Volume2", "操作音效", model.settings["enableSound"]?.flag != false) {
-                state.update(["enableSound": .bool($0)])
+            toggle("Volume2", "操作音效", model.appearance.sound) {
+                state.changeAppearance(.sound($0))
             }
         }
         group("其他") {
@@ -196,23 +202,24 @@ struct SettingsView: View {
                 Text("强度")
                 Spacer()
                 Text(["弱", "中", "强"][strength - 1])
-            }
+                    .fontWeight(.medium).foregroundStyle(accent)
+            }.padding(.bottom, 4)
             Slider(
                 value: Binding(
-                    get: { Double(strength) }, set: { state.update(["hapticStrength": .number(Decimal(Int($0)))]) }
+                    get: { Double(strength) }, set: { state.changeAppearance(.strength(Int($0.rounded()))) }
                 ), in: 1...3, step: 1
-            ).accessibilityLabel("强度")
+            ).accessibilityLabel("强度").accessibilityValue(["弱", "中", "强"][strength - 1])
             HStack {
                 Text("弱")
                 Spacer()
                 Text("中")
                 Spacer()
                 Text("强")
-            }
-        }.font(.system(size: 12)).foregroundStyle(Color.secondaryInk).padding(.leading, 56).padding(.trailing, 16)
+            }.padding(.horizontal, 4).foregroundStyle(Color(0x9ca3af))
+        }.font(.system(size: 10)).foregroundStyle(Color.secondaryInk).padding(.horizontal, 16)
             .padding(.bottom, 16)
     }
-    private func group<Content: View>(_ title: String, @ViewBuilder content: () -> Content) -> some View {
+    func group<Content: View>(_ title: String, @ViewBuilder content: () -> Content) -> some View {
         VStack(alignment: .leading, spacing: 8) {
             Text(title).font(.system(size: 12, weight: .semibold)).tracking(0.6).foregroundStyle(
                 Color.secondaryInk)
@@ -225,7 +232,7 @@ struct SettingsView: View {
                 .background(accent.opacity(0.1), in: RoundedRectangle(cornerRadius: 8))
             VStack(alignment: .leading, spacing: 2) {
                 Text(title).font(.system(size: 14, weight: .medium))
-                if !caption.isEmpty { Text(caption).font(.system(size: 12)).foregroundStyle(Color.secondaryInk) }
+                if !caption.isEmpty { Text(caption).font(.system(size: 10)).foregroundStyle(Color.secondaryInk) }
             }
         }
     }

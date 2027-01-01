@@ -2,7 +2,6 @@ import Foundation
 import LedgerCore
 import Network
 import Observation
-import UIKit
 
 public enum SettingsDestination: String, Sendable {
     case security, ai, ledgers, defaultLedger, categories, autoRecords, storage, history, theme, shortcuts, layout
@@ -73,6 +72,8 @@ struct BackupSchedule {
     @ObservationIgnored private let database: LedgerDatabase
     @ObservationIgnored private var generation = UUID()
     @ObservationIgnored private var writing: Task<Void, Never>?
+    @ObservationIgnored private var queuedChanges: Fields = [:]
+    private(set) var pendingAppearance: Fields = [:]
     @ObservationIgnored private var schedule = BackupSchedule()
     @ObservationIgnored private var lastRevision: Int64?
     @ObservationIgnored private var sendAt: Date?
@@ -118,6 +119,8 @@ struct BackupSchedule {
         navigate(nil)
         writing?.cancel()
         writing = nil
+        queuedChanges = [:]
+        pendingAppearance = [:]
         schedule = BackupSchedule()
         lastAutomaticGeneration = nil
         nextAutomaticCheck = .distantPast
@@ -183,24 +186,51 @@ struct BackupSchedule {
         return items
     }
 
-    func update(_ changes: Fields) {
-        let previous = writing
-        writing = Task { [weak self] in
-            await previous?.value
-            guard let self, let home, !Task.isCancelled else { return }
-            do {
-                try await database.apply([LocalEdit(.settings, id: "main", changes: changes)], at: Date.now.ms)
-                await home.refresh()
-                if changes["enableSound"]?.flag == true { home.play(.click) }
-                if changes["enableHaptics"]?.flag == true || changes["hapticStrength"] != nil {
-                    let n = home.settings["hapticStrength"]?.millis ?? 2
-                    if home.settings["enableHaptics"]?.flag != false {
-                        UIImpactFeedbackGenerator(style: n == 1 ? .light : n == 2 ? .medium : .heavy)
-                            .impactOccurred()
-                    }
-                }
-            } catch { home.errorMessage = "保存设置失败" }
+    func changeAppearance(_ change: LedgerAppearance.Change) {
+        guard let home, home.input != nil else { return }
+        let changes = home.appearance.patch(change)
+        guard !changes.isEmpty else { return }
+        pendingAppearance.merge(changes) { _, latest in latest }
+        update(changes)
+        switch change {
+        case .sound(true): home.play(.click)
+        case .haptics(true): HomeFeedback.vibrate(.medium, settings: home.settings)
+        case .strength(let value):
+            HomeFeedback.vibrate(value == 1 ? .light : value == 2 ? .medium : .heavy, settings: home.settings)
+        default: break
         }
+    }
+
+    // Keep the latest value for each field while a previous local write is in flight.
+    // The queue belongs to the session, so leaving a subpage does not discard a slider change.
+    func update(_ changes: Fields) {
+        guard !changes.isEmpty else { return }
+        queuedChanges.merge(changes) { _, latest in latest }
+        guard writing == nil else { return }
+        writing = Task { [weak self] in
+            guard let self, let home = self.home else { return }
+            while !self.queuedChanges.isEmpty {
+                guard !Task.isCancelled else { return }
+                let patch = self.queuedChanges
+                self.queuedChanges = [:]
+                do {
+                    try await self.database.apply(
+                        [LocalEdit(.settings, id: "main", changes: patch)], at: Date.now.ms)
+                } catch {
+                    guard !Task.isCancelled else { return }
+                    home.errorMessage = "保存设置失败"
+                }
+                guard !Task.isCancelled else { return }
+                if self.queuedChanges.isEmpty { await home.refresh() }
+            }
+            guard !Task.isCancelled else { return }
+            self.pendingAppearance = [:]
+            self.writing = nil
+        }
+    }
+
+    func finishSettingsWrites() async {
+        await writing?.value
     }
 
     private func save(_ draft: DAVForm, previous: DAVForm?) async throws {
@@ -226,7 +256,7 @@ struct BackupSchedule {
             do {
                 switch action {
                 case .logout:
-                    await writing?.value
+                    await finishSettingsWrites()
                     try await database.logoutAndReset()
                     home.clearSession()
                 case .login:
@@ -369,7 +399,7 @@ struct BackupSchedule {
             validating = true
             defer { validating = false }
             do {
-                await writing?.value
+                await finishSettingsWrites()
                 try await database.validateSession(online: online)
                 let latest = try await database.accountPreferences()
                 if latest.needsSetup { home.clearSession() } else { validationNeeded = false }
