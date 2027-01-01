@@ -59,7 +59,9 @@ class SettingsChecks(unittest.TestCase):
                      "/sync/version", "/sync/push", "/sync/pull", "/upload/image"]:
             self.assertIn(path, session + sync)
             self.assertIn(path, worker)
-        login = session.split("public func signIn")[1].split("public func setLogoutPeriod")[0]
+        login = session.split("private func signIn(_ form: LoginForm, setup:")[1].split("public func setLogoutPeriod")[0]
+        self.assertIn("try await signIn(form, setup: nil)", session)
+        self.assertIn("try await signIn(form, setup: AccountSetup(", session)
         self.assertLess(login.index("try CloudPull(result)"), login.index("try putSettings"))
         self.assertIn("if pull.isEmpty", login)
         self.assertIn("CloudFormat.confirmed(sent[", sync)

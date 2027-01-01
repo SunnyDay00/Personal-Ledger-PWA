@@ -66,12 +66,21 @@ extension LedgerDatabase {
     private func insertLedger(
         _ title: String, kind: LedgerKind, currency: String, theme: String, at time: Int64
     ) throws -> String {
+        let dataset = try activeID()
+        return try storage.transaction {
+            try writeNewLedger(title, kind: kind, currency: currency, theme: theme, at: time, dataset: dataset)
+        }
+    }
+
+    /// Caller owns the transaction, including the first-run flag when applicable.
+    func writeNewLedger(
+        _ title: String, kind: LedgerKind, currency: String, theme: String, at time: Int64, dataset: String
+    ) throws -> String {
         guard !title.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {
             throw LedgerManagementError.invalidName
         }
         guard LedgerCurrencies.names[currency] != nil else { throw LedgerManagementError.invalidCurrency }
         guard LedgerEditor.themes.contains(theme) else { throw LedgerManagementError.invalidTheme }
-        let dataset = try activeID()
         let id = UUID().uuidString.lowercased()
         let ledger = LocalEdit(
             .ledgers, id: id,
@@ -81,15 +90,13 @@ extension LedgerDatabase {
                 "isDeleted": .bool(false),
             ])
         let edits = [ledger] + LedgerTemplates.categories(ledgerID: id, kind: kind, at: time)
-        try storage.transaction {
-            for edit in edits {
-                guard try storage.records(dataset, edit.table, id: edit.id).isEmpty else {
-                    throw LedgerFailure.sourceChanged
-                }
+        for edit in edits {
+            guard try storage.records(dataset, edit.table, id: edit.id).isEmpty else {
+                throw LedgerFailure.sourceChanged
             }
-            try writeValidated(edits, dataset: dataset, time: time, logOnly: .ledgers)
-            try remember(.ledger(id))
         }
+        try writeValidated(edits, dataset: dataset, time: time, logOnly: .ledgers)
+        try remember(.ledger(id))
         return id
     }
 

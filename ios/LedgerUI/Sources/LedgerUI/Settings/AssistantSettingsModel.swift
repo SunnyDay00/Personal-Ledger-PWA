@@ -41,7 +41,9 @@ import Observation
     var saved: Bool { original?.key.isEmpty == false }
     var canEdit: Bool { !closed && original != nil && !writing }
     var canTest: Bool { canEdit && !testing && !trimmed.isEmpty }
-    var canSave: Bool { canEdit && !trimmed.isEmpty && trimmed != original?.key }
+    var canSave: Bool {
+        canEdit && !trimmed.isEmpty && (trimmed != original?.key || original?.consentAt == nil)
+    }
 
     init(home: LedgerHomeModel, database: LedgerDatabase) {
         self.home = home

@@ -40,9 +40,13 @@
 
 [账号同步](ios/LedgerCore/Sources/LedgerCore/AccountSync.swift) 沿用原账号接口、字段白名单、图片键与增量回执。首次全量读取失败时停止接管，防止误向已有账号上传全量本机数据。[WebDAV 备份与恢复](ios/LedgerCore/Sources/LedgerCore/Backup.swift) 都会先读取、合并，再写回变化的文件。沿用旧版文件与配置范围，备份可含 WebDAV 密码和 AI 密钥。新代码尚未接管旧应用，也未用真实服务器验证。
 
-[首页、录入、统计、账本、助手和设置验收代码](ios/LedgerUI/Tests/LedgerUITests/HomeReview.swift) 用合成数据加载正式 SwiftUI 视图，预留八十五个 iOS 验收场景。目前仅完成源码和离线检查，尚未编译、运行或确认视觉效果。
+[首启、账号和恢复](ios/LedgerUI/Sources/LedgerUI/Onboarding) 保留原版欢迎页的五个入口。创建新账本与暂不登录都进入同一命名页，默认名称为“个人生活”。首次登录或注册先完整拉取，已有账本直接使用，拉取失败不建本。只有已确认的新装或退出重置后的空数据集进入引导。旧版读取异常时停止迁移。
 
-**S13 后的开发顺序**　接下来依次开发 P01 首启欢迎和首本创建、P02 账号与数据恢复，最后将 Swift 包接入正式应用，包括升级迁移、快捷操作及 `personalledger://add` 的冷启动和运行中唤起。后续单独验收构建和原生页面、同签覆盖与数据一致性，最后才可交付 IPA。
+[本地 JSON 恢复](ios/LedgerCore/Sources/LedgerCore/FirstRunBackup.swift) 不沿用登录会话。WebDAV 配置和 AI 密钥可分别选择，默认都关闭。恢复后仍需重新登录，自动备份保持关闭，AI 查询需重新授权。导入只写本机，不改动服务器存储格式。
+
+[首页、录入、统计、账本、助手、设置及首启验收代码](ios/LedgerUI/Tests/LedgerUITests/HomeReview.swift) 用合成数据加载正式 SwiftUI 视图，预留九十五个 iOS 验收场景。目前仅完成源码和离线检查，尚未编译、运行或确认视觉效果。
+
+**P01、P02 后的开发顺序**　下一步将 Swift 包接入正式 iOS 应用，包括升级迁移、快捷操作及 `personalledger://add` 的冷启动和运行中唤起。后续单独验收构建和原生页面、同签覆盖与数据一致性，最后才可交付 IPA。
 
 本分支不调整已部署的 Worker、服务端表结构、对象键名或备份格式。原版源码及以下说明保留作历史行为和协议的核对依据。重签安装可能改变应用标识，请保留旧安装和本机数据，避免卸载、退出账号或清空数据。
 

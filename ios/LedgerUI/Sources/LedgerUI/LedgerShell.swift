@@ -26,10 +26,11 @@ public struct LedgerShell<Page: View, Overlay: View>: View {
             ZStack {
                 Color.page.ignoresSafeArea()
                 if model.input != nil {
-                    if model.settings["isFirstRun"]?.flag == true {
-                        page(.onboarding)
+                    if let state = model.onboarding {
+                        OnboardingView(state: state, safe: safe)
+                            .ignoresSafeArea(.container, edges: .vertical)
                     } else if model.book == nil {
-                        if model.tab == .ledgers { ledgerManagement(safe: safe) } else { page(.onboarding) }
+                        ledgerManagement(safe: safe)
                     } else if let book = model.book, let timeline = model.timeline {
                         content(book: book, timeline: timeline, safe: safe)
                         bottomBar(book: book, width: geometry.size.width)

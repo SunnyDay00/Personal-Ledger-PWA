@@ -89,7 +89,9 @@ class OtherSettingsChecks(unittest.TestCase):
 
     def test_synthetic_credentials_against_swift_settings_keys(self):
         # Apply the field sets declared by the Swift source to a synthetic snapshot.
-        body = export.split("var values: Fields = [")[1]
+        body = export.split("static func initialSettings(version: String) -> Fields {")[1]
+        self.assertIn("var values = initialSettings(version: version)", body)
+        self.assertIn('values["authMode"] = .string("guest")', body)
         defaults = set(re.findall(r'"(\w+)": \.', body.split("let extra:")[0]))
         extra = strings(body.split("let extra: Set<String> = [")[1].split("]")[0])
         private = strings(body.split("let privateKeys: Set<String> = [")[1].split("]")[0])

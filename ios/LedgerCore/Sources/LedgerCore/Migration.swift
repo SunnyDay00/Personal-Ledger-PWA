@@ -45,6 +45,26 @@ public actor LedgerDatabase {
         return id
     }
 
+    /// Host entry point only after positively identifying a new install.
+    /// Never call this as a fallback for a failed, missing or ambiguous legacy read.
+    public func prepareConfirmedNewInstallation() throws {
+        guard !importing, verified == nil, !transferring, let version = LedgerRelease.history.first?.version
+        else { throw LedgerFailure.busy }
+        try storage.transaction {
+            try Task.checkCancellation()
+            guard try !isActive(),
+                try storage.scalar("SELECT staging FROM identity WHERE singleton=1") == nil,
+                try storage.scalar("SELECT record_id FROM records LIMIT 1") == nil
+            else { throw LedgerFailure.sourceChanged }
+            let dataset = UUID().uuidString
+            try putSettings(Self.initialSettings(version: version), dataset: dataset)
+            try storage.run(
+                "UPDATE identity SET active=? WHERE singleton=1 AND active IS NULL AND staging IS NULL",
+                [.text(dataset)])
+            guard try activeID() == dataset else { throw LedgerFailure.incomplete }
+        }
+    }
+
     public func stageLegacyUpgrade() async throws -> MigrationReport {
         guard !importing, try !isActive() else { throw LedgerFailure.busy }
         let reader = try await LegacyReader(resources: .module)
@@ -174,7 +194,7 @@ public actor LedgerDatabase {
         }
     }
 
-    private func reconcile(_ dataset: String) throws -> Int {
+    func reconcile(_ dataset: String) throws -> Int {
         let ledgers = try storage.records(dataset, .ledgers)
         let ids = Set(ledgers.map(\.id))
         guard ledgers.contains(where: { !$0.value.deleted }) else { throw LedgerFailure.noConfirmedSource }
@@ -228,6 +248,13 @@ public actor LedgerDatabase {
             // native copy, without generating any sync tasks.
             let books = try storage.records(pending.dataset, .ledgers)
             guard let fallback = books.first(where: { !$0.value.deleted }) else { throw LedgerFailure.corrupt }
+            // A verified live ledger takes precedence over a stale first-run marker.
+            // Only the new native copy changes. Never enqueue a migration write.
+            var settings = try rawSettings(pending.dataset)
+            if settings["isFirstRun"]?.flag == true {
+                settings["isFirstRun"] = .bool(false)
+                try putSettings(settings, dataset: pending.dataset)
+            }
             for table in [LocalTable.categories, .categoryGroups] {
                 for row in try storage.records(pending.dataset, table) {
                     var value = CloudFormat.local(row.value, table: table)

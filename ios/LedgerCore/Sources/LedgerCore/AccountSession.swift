@@ -70,11 +70,24 @@ extension LedgerDatabase {
     }
 
     public func signIn(_ form: LoginForm) async throws {
+        try await signIn(form, setup: nil)
+    }
+
+    /// The initial full pull must succeed before the account can own the first ledger.
+    public func signInForSetup(
+        _ form: LoginForm, ledgerName: String, matching scope: SettingsScope,
+        migrating: @escaping @Sendable () async -> Void = {}
+    ) async throws {
+        try await signIn(form, setup: AccountSetup(scope: scope, name: ledgerName, migrating: migrating))
+    }
+
+    private func signIn(_ form: LoginForm, setup: AccountSetup?) async throws {
         let body = try form.payload()
         try beginTransfer()
         defer { transferring = false }
         let old = try syncIdentity()
         guard old.token.isEmpty else { throw LedgerFailure.sourceChanged }
+        if let setup { try requireFirstRun(setup.scope) }
         let session = try await accountRequest(
             form.registering ? "/auth/register" : "/auth/login", identity: old, body: body)
         let token = try session.required("token")
@@ -82,18 +95,26 @@ extension LedgerDatabase {
             session["expiresAt"]?.millis != nil
         else { throw LedgerFailure.invalidRecord }
         // Only a successful full read can establish that a new account is empty.
+        if let setup { await setup.migrating() }
         let result = try await accountRequest(
             "/sync/pull?since=0", identity: old, initialToken: token, timeout: 45)
         let pull = try CloudPull(result)
         try storage.transaction {
+            if let setup { try requireFirstRun(setup.scope) }
             var settings = try rawSettings(old.dataset)
             settings["authMode"] = .string("authenticated")
             settings["authSession"] = .object(session)
             settings["lastSyncVersion"] = .number(0)
             try putSettings(settings, dataset: old.dataset)
             try mergeCloud(pull, dataset: old.dataset)
+            if let setup {
+                try finishAccountSetup(setup, dataset: old.dataset)
+                try transferLog(old.dataset, file: "D1 Sync", message: "仅拉取恢复成功", download: true)
+                return
+            }
             if pull.isEmpty, try hasLocalEntities(old.dataset) { try queueInitialUpload(old.dataset) }
         }
+        if setup != nil { return }
         if try !storage.records(old.dataset, .syncQueue).isEmpty {
             do { try await synchronize(try syncIdentity(), manual: false, initial: pull.isEmpty) } catch {
                 throw TransferFailure("账号已登录，但同步未完全完成，请稍后重试")

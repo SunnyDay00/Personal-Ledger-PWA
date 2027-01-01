@@ -28,6 +28,8 @@ public struct LedgerSyncStatus: Sendable {
     }
     func clearSession() {
         revision += 1
+        onboarding?.close()
+        onboarding = nil
         budgetWrite?.cancel()
         historyWrite?.cancel()
         navigationWrite?.cancel()
@@ -66,6 +68,7 @@ public struct LedgerSyncStatus: Sendable {
     private let feedback = HomeFeedback()
     private var revision = 0
     private(set) var input: HomeInput?
+    private(set) var onboarding: OnboardingModel?
     private(set) var book: HomeBook?
     private(set) var timeline: HomeProjection?
     private(set) var query = HomeQuery()
@@ -207,6 +210,16 @@ public struct LedgerSyncStatus: Sendable {
                 }
             }
             if next.settings["debugMode"]?.flag != true { preferences.diagnostics.stop() }
+            if next.settings["isFirstRun"]?.flag == true, let scope = next.settingsScope {
+                if onboarding?.scope != scope {
+                    onboarding?.close()
+                    onboarding = OnboardingModel(home: self, database: database, scope: scope)
+                }
+            } else if onboarding != nil {
+                onboarding?.close()
+                onboarding = nil
+                tab = .home
+            }
             newlyCreatedID = nil
             input = next
             budget = LedgerBudget(next.settings["budget"]?.object)

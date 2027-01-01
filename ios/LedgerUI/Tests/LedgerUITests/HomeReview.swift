@@ -636,6 +636,56 @@ final class HomeReview: XCTestCase {
         XCTAssertNotNil(model.book)
     }
 
+    @MainActor func testOnboardingOnDevice() async throws {
+        guard
+            let scene = UIApplication.shared.connectedScenes.compactMap({ $0 as? UIWindowScene })
+                .first(where: { $0.activationState == .foregroundActive })
+        else { throw XCTSkip("需要前台 iOS 26 测试宿主") }
+        try await withFirstRun { _, model, url in
+            let state = try XCTUnwrap(model.onboarding)
+            let window = UIWindow(windowScene: scene)
+            window.rootViewController = UIHostingController(
+                rootView: LedgerShell(
+                    model: model, publishShortcuts: false, page: { _ in Self.unexpectedRoute() },
+                    overlay: { _ in Self.unexpectedRoute() }))
+            window.overrideUserInterfaceStyle = .light
+            window.isHidden = false
+            defer { window.isHidden = true }
+            try await self.record("86-欢迎页浅色", window, model)
+            window.overrideUserInterfaceStyle = .dark
+            try await self.record("87-欢迎页深色", window, model)
+            window.overrideUserInterfaceStyle = .light
+            state.show(.create)
+            try await self.record("88-首本默认名称", window, model)
+            state.name = " "
+            await state.create()
+            try await self.record("89-首本空名称提示", window, model)
+            state.show(.auth)
+            try await self.record("90-首启登录", window, model)
+            state.show(.auth, registering: true)
+            try await self.record("91-首启注册", window, model)
+            state.form.username = "demo"
+            state.form.password = "12345678"
+            await state.signIn()
+            XCTAssertEqual(state.loginError, "请填写注册邀请码")
+            try await self.record("92-缺少邀请码", window, model)
+            state.show(.restore)
+            try await self.record("93-文件与账号恢复", window, model)
+            try firstRunFixture().write(to: url)
+            await state.pick(.success(url))
+            XCTAssertNotNil(state.backup)
+            try await self.record("94-恢复凭据默认关闭", window, model)
+            state.backup = nil
+            try await Task.sleep(for: .milliseconds(500))
+            state.show(.create)
+            state.name = "个人生活"
+            await state.create()
+            XCTAssertNil(model.onboarding)
+            XCTAssertEqual(model.book?.name, "个人生活")
+            try await self.record("95-首本建成进入首页", window, model)
+        }
+    }
+
     @MainActor private static func unexpectedRoute() -> EmptyView {
         XCTFail("首页验收意外进入了其他页面")
         return EmptyView()

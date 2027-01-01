@@ -153,10 +153,9 @@ extension LedgerDatabase {
             data: bytes, count: transactions.count)
     }
 
-    /// Fill missing 7.7.1 defaults in the exported copy only. Never project
-    /// local tables such as cf_stats_config or cached images into settings.
-    private static func exportSettings(_ saved: Fields, version: String, mode: JSONExportMode) -> Fields {
-        var values: Fields = [
+    /// Defaults shared by a new installation and the 7.7.1 JSON projection.
+    static func initialSettings(version: String) -> Fields {
+        [
             "themeMode": .string("auto"), "customThemeColor": .string("#007AFF"), "enableAnimations": .bool(false),
             "enableSound": .bool(true), "enableHaptics": .bool(true), "hapticStrength": .number(2),
             "fontContrast": .string("normal"), "webdavUrl": .string(""), "webdavUser": .string(""),
@@ -166,10 +165,16 @@ extension LedgerDatabase {
             "budget": .object(LedgerBudget(nil).fields), "keypadHeight": .number(40), "categoryRows": .number(5),
             "categoryGroupVisibility": .object([:]), "categoryNotes": .object([:]), "searchHistory": .array([]),
             "lastSyncVersion": .number(0), "settingsUpdatedAt": .number(0), "lastAutoBackupTime": .number(0),
-            "exportStartDate": .string(""), "exportEndDate": .string(""), "isFirstRun": .bool(false),
+            "exportStartDate": .string(""), "exportEndDate": .string(""), "isFirstRun": .bool(true),
+            "authMode": .string("guest"),
             "version": .string(version), "debugMode": .bool(false), "defaultLedgerId": .string(""),
             "homeQuickActions": .array([]), "autoRecords": .array([]),
         ]
+    }
+
+    static func exportSettings(_ saved: Fields, version: String, mode: JSONExportMode) -> Fields {
+        var values = initialSettings(version: version)
+        values["isFirstRun"] = .bool(false)
         let extra: Set<String> = ["imageCacheLimit", "lastBackupTime"]
         let privateKeys: Set<String> = [
             "webdavUrl", "webdavUser", "webdavPass", "enableCloudSync",
