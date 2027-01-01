@@ -355,6 +355,7 @@ final class HomeReview: XCTestCase {
         model.settingsDestination = nil
         try await recordAppearance(window, model)
         try await recordShortcuts(window, model)
+        try await recordOtherSettings(window, model)
     }
 
     @MainActor private func recordCategories(_ window: UIWindow, _ model: LedgerHomeModel) async throws {
@@ -596,6 +597,43 @@ final class HomeReview: XCTestCase {
             XCTAssertEqual(model.homeMenu, [])
             try await self.record("77-已删除账本快捷方式失效", window, model)
         }
+    }
+
+    @MainActor private func recordOtherSettings(_ window: UIWindow, _ model: LedgerHomeModel) async throws {
+        let state = model.preferences
+        model.settingsDestination = .about
+        XCTAssertEqual(LedgerRelease.history.first?.version, "7.7.1")
+        try await record("78-关于和更新日志深色", window, model)
+        state.changeAppearance(.mode(.light))
+        await state.finishSettingsWrites()
+        try await record("79-个人记账本版本和日期浅色", window, model)
+        model.settingsDestination = nil
+        state.start(.debug(true))
+        await state.finishJob()
+        try await record("80-调试模式刷新确认", window, model)
+        let activation = try XCTUnwrap(state.confirmation)
+        state.confirm(activation)
+        try await record("81-本机调试悬浮入口", window, model)
+        state.diagnostics.showing = true
+        try await record("82-本机诊断面板", window, model)
+        state.diagnostics.showing = false
+        state.start(.debug(false))
+        await state.finishJob()
+        try await Task.sleep(for: .milliseconds(500))
+        state.navigate(.export)
+        let scope = try XCTUnwrap(state.exportOptions)
+        try await record("83-默认移除凭据和可选完整导出", window, model)
+        state.exportOptions = nil
+        try await Task.sleep(for: .milliseconds(500))
+        state.confirmation = .fullExport(scope)
+        try await record("84-完整导出敏感信息确认", window, model)
+        state.confirmation = nil
+        try await Task.sleep(for: .milliseconds(500))
+        state.requestReset()
+        try await record("85-退出重置未同步数据警告", window, model)
+        state.confirmation = nil
+        XCTAssertNil(state.jsonShare)
+        XCTAssertNotNil(model.book)
     }
 
     @MainActor private static func unexpectedRoute() -> EmptyView {

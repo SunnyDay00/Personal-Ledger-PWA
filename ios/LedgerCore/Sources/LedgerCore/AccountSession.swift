@@ -145,10 +145,12 @@ extension LedgerDatabase {
         }
     }
 
-    public func logoutAndReset() async throws {
+    public func logoutAndReset(matching expected: SettingsScope? = nil) async throws {
         try beginTransfer()
         defer { transferring = false }
-        try await resetDevice(try syncIdentity())
+        let identity = try syncIdentity()
+        if let expected, expected != SettingsScope(identity) { throw LedgerFailure.sourceChanged }
+        try await resetDevice(identity)
     }
 
     /// Switch to a new empty native dataset in the same transaction as local

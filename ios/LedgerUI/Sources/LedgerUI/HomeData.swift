@@ -32,6 +32,7 @@ struct HomeInput: Sendable {
     var automaticCount: Int { automaticRules.count }
     var activeCount: Int { automaticRules.filter(\.enabled).count }
     var shortcuts: [LedgerShortcut] = []
+    var settingsScope: SettingsScope?
     var shortcutCount: Int { shortcuts.count }
 
     var selectedBook: Fields? {
@@ -90,7 +91,8 @@ extension LedgerDatabase {
             lastFailure: failed ? (log?["message"]?.string ?? "请查看同步日志") : nil,
             account: accountPreferences(), pendingRevision: queue.compactMap { $0["updatedAt"]?.millis }.max(),
             automaticRules: AutoRecordRule.list(rules),
-            shortcuts: LedgerShortcut.list(settings["homeQuickActions"]?.array ?? []))
+            shortcuts: LedgerShortcut.list(settings["homeQuickActions"]?.array ?? []),
+            settingsScope: settingsScope())
     }
 }
 

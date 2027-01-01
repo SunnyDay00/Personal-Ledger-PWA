@@ -7,7 +7,8 @@ struct SettingsView: View {
     let safe: EdgeInsets
     private var subpage: SettingsDestination? {
         switch state.destination {
-        case .security, .ai, .ledgers, .categories, .autoRecords, .storage, .history, .theme, .layout, .shortcuts:
+        case .security, .ai, .ledgers, .categories, .autoRecords, .storage, .history, .theme, .layout, .shortcuts,
+            .about:
             state.destination
         default: nil
         }
@@ -23,6 +24,7 @@ struct SettingsView: View {
         case .history: "操作历史"
         case .theme: "主题设置"
         case .shortcuts: "快捷方式"
+        case .about: "关于"
         case .layout: "界面布局"
         default: "设置"
         }
@@ -44,7 +46,10 @@ struct SettingsView: View {
                     .id(model.currentLedgerID)
             } else {
                 ScrollView {
-                    if subpage == .theme || subpage == .layout {
+                    if subpage == .about {
+                        aboutSettings.padding(.horizontal, 16).padding(.top, safe.top + 72)
+                            .padding(.bottom, safe.bottom + 96 + 40)
+                    } else if subpage == .theme || subpage == .layout {
                         VStack(spacing: 24) {
                             if subpage == .theme { themeSettings } else { layoutSettings }
                         }.padding(.horizontal, 32).padding(.top, safe.top + 72 + 16)
@@ -86,16 +91,13 @@ struct SettingsView: View {
             }
             header
         }.background(Color.page)
+            .sheet(item: $state.jsonShare) { file in LedgerActivitySheet(file: file) }
             .alert(item: $state.confirmation) { request in
-                let backup: Bool = {
-                    if case .backup = request { return true }
-                    return false
-                }()
-                let message: Text? = backup ? Text("会先下载并按更新时间合并，再写回有变化的文件。备份配置可能包含 WebDAV 密码和 AI 密钥。") : nil
+                let message = request.message.map { Text($0) }
                 let confirm: Alert.Button =
-                    backup
-                    ? .default(Text("确定")) { state.start(request.job) }
-                    : .destructive(Text("确定")) { state.start(request.job) }
+                    request.destructive
+                    ? .destructive(Text("确定")) { state.confirm(request) }
+                    : .default(Text("确定")) { state.confirm(request) }
                 return Alert(
                     title: Text(request.title), message: message, primaryButton: .cancel(Text("取消")),
                     secondaryButton: confirm)
@@ -184,10 +186,24 @@ struct SettingsView: View {
         }
         group("其他") {
             row("Download", "导出数据 (JSON)", "", .export)
+                .disabled(state.busy || model.saving)
+                .confirmationDialog(
+                    "导出数据 (JSON)",
+                    isPresented: Binding(
+                        get: { state.exportOptions != nil }, set: { if !$0 { state.exportOptions = nil } }),
+                    titleVisibility: .visible, presenting: state.exportOptions
+                ) { scope in
+                    Button("移除凭据后导出（默认）") { state.start(.export(.standard, scope)) }
+                        .keyboardShortcut(.defaultAction)
+                    Button("完整导出（含凭据）", role: .destructive) { state.confirmation = .fullExport(scope) }
+                    Button("取消", role: .cancel) {}
+                } message: { _ in
+                    Text("默认移除登录凭据、WebDAV 配置和 API 密钥。两种文件都包含账目、备注和已有商品卡密，不含图片原件和 AI 对话。")
+                }
             separator
-            toggle("Terminal", "调试模式 (vConsole)", model.settings["debugMode"]?.flag == true) { _ in
-                state.navigate(.debug)
-            }
+            toggle("Terminal", "调试模式", model.settings["debugMode"]?.flag == true) {
+                state.start(.debug($0))
+            }.disabled(state.busy || model.saving)
             separator
             row("Info", "关于", "", .about)
         }
@@ -196,12 +212,12 @@ struct SettingsView: View {
                 Text("清空本地数据并移除 D1+KV / WebDAV 配置，恢复到首次使用状态。")
                     .font(.system(size: 12)).foregroundStyle(Color.secondaryInk)
                 Button {
-                    state.confirmation = .logout
+                    state.requestReset()
                 } label: {
-                    Text("退出并清空本地数据").font(.system(size: 14, weight: .medium)).foregroundStyle(Color.negative)
+                    Text("退出并清空本地数据").font(.system(size: 14, weight: .semibold)).foregroundStyle(.white)
                         .frame(maxWidth: .infinity, minHeight: 44).background(
-                            Color.negative.opacity(0.1), in: RoundedRectangle(cornerRadius: 12))
-                }.disabled(state.busy)
+                            Color.negative, in: RoundedRectangle(cornerRadius: 12))
+                }.disabled(state.busy || model.saving)
             }.padding(16)
         }
     }

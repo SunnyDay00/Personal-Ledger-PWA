@@ -63,15 +63,21 @@ public struct LedgerShell<Page: View, Overlay: View>: View {
                     ShortcutEditor(state: state, accent: Color(uiColor: model.tint))
                         .transition(.opacity).zIndex(5)
                 }
+                if model.preferences.diagnostics.enabled, model.book != nil {
+                    DiagnosticsOverlay(model: model, state: model.preferences.diagnostics)
+                        .zIndex(7)
+                }
             }
             .animation(.easeOut(duration: 0.3), value: model.routes.hidesBar)
             .animation(.easeOut(duration: 0.2), value: model.routes.viewingImages)
             .buttonStyle(.plain)
+            .disabled(model.preferences.job == .logout)
             .foregroundStyle(Color.ink)
             .tint(Color(uiColor: model.tint))
         }
         .preferredColorScheme(model.themeMode == "dark" ? .dark : (model.themeMode == "light" ? .light : nil))
         .task {
+            await LedgerShareFile.cleanPreviousSession()
             await model.refresh()
             await model.preferences.run()
         }
@@ -110,7 +116,8 @@ public struct LedgerShell<Page: View, Overlay: View>: View {
         case .settings:
             if let target = model.settingsDestination, target != .security, target != .defaultLedger,
                 target != .ai, target != .ledgers, target != .categories, target != .autoRecords,
-                target != .storage, target != .history, target != .theme, target != .layout, target != .shortcuts
+                target != .storage, target != .history, target != .theme, target != .layout, target != .shortcuts,
+                target != .about
             {
                 page(.settings)
             } else {

@@ -270,6 +270,9 @@ public actor LedgerDatabase {
     public func localSettings() throws -> Fields {
         let id = try activeID()
         var settings = try storage.records(id, .settings, id: "main").first?.value["value"]?.object ?? [:]
+        if let debug = try storage.records(id, .preferences, id: "debugMode").first?.value["raw"]?.string {
+            settings["debugMode"] = .bool(debug == "true")
+        }
         if settings["aiConfig"] == nil, let old = try storage.records(id, .aiConfig, id: "main").first {
             settings["aiConfig"] = .object(old.value)
         }

@@ -5,17 +5,30 @@ import SwiftUI
 
 /// Only the copy created for the share sheet is removed. The URL returned by
 /// the document picker is always read-only and never owned by the app.
-final class CSVShareFile: Identifiable, Sendable {
+final class LedgerShareFile: Identifiable, Sendable {
+    /// Sweep our own abandoned copies once, never while a share is in progress.
+    private static let shareRoot: URL = {
+        let manager = FileManager.default
+        let root = manager.temporaryDirectory.appendingPathComponent("PersonalLedgerShares", isDirectory: true)
+        if let previous = try? manager.contentsOfDirectory(at: root, includingPropertiesForKeys: nil) {
+            for item in previous where UUID(uuidString: item.lastPathComponent) != nil {
+                try? manager.removeItem(at: item)
+            }
+        }
+        return root
+    }()
+
+    static func cleanPreviousSession() async { _ = shareRoot }
+
     let id: UUID
     let url: URL
     private let folder: URL
     private init(_ export: LedgerExport) throws {
         let id = UUID()
         self.id = id
-        let directory = FileManager.default.temporaryDirectory.appendingPathComponent(
-            id.uuidString, isDirectory: true)
+        let directory = Self.shareRoot.appendingPathComponent(id.uuidString, isDirectory: true)
         let file = directory.appendingPathComponent(export.filename, isDirectory: false)
-        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: false)
+        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
         do { try export.data.write(to: file, options: [.atomic, .completeFileProtection]) } catch {
             try? FileManager.default.removeItem(at: directory)
             throw error
@@ -25,9 +38,9 @@ final class CSVShareFile: Identifiable, Sendable {
     }
     deinit { try? FileManager.default.removeItem(at: folder) }
 
-    static func prepare(_ export: LedgerExport) async throws -> CSVShareFile {
+    static func prepare(_ export: LedgerExport) async throws -> LedgerShareFile {
         try Task.checkCancellation()
-        return try CSVShareFile(export)
+        return try LedgerShareFile(export)
     }
 
     static func read(_ url: URL) async throws -> Data {
@@ -51,7 +64,7 @@ final class CSVShareFile: Identifiable, Sendable {
     var presenting = false
     var removal: LedgerRemoval?
     var importing = false
-    var share: CSVShareFile?
+    var share: LedgerShareFile?
     private var target: Fields?
 
     init(home: LedgerHomeModel, database: LedgerDatabase) {
@@ -125,7 +138,7 @@ final class CSVShareFile: Identifiable, Sendable {
             do {
                 let file = try await database.exportLedgerCSV(book, start: lower, end: upper, at: Date.now.ms)
                 await home.refresh()
-                let attachment = try await CSVShareFile.prepare(file)
+                let attachment = try await LedgerShareFile.prepare(file)
                 if !closed && !Task.isCancelled { share = attachment }
             } catch {
                 if !closed { home.errorMessage = (error as? LedgerFileError)?.errorDescription ?? "导出失败，请重新核对账本。" }
@@ -155,7 +168,7 @@ final class CSVShareFile: Identifiable, Sendable {
                 transfer = nil
             }
             do {
-                let data = try await CSVShareFile.read(url)
+                let data = try await LedgerShareFile.read(url)
                 try Task.checkCancellation()
                 guard home.currentLedgerID == book.recordID else { throw LedgerFailure.sourceChanged }
                 let result = try await database.importLedgerCSV(data, into: book, at: Date.now.ms)

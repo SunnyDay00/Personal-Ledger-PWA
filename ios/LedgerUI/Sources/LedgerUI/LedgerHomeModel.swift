@@ -200,7 +200,13 @@ public struct LedgerSyncStatus: Sendable {
                 book = nil
                 timeline = nil
             }
-            if input == nil { assistant = next.preferences["personal-ledger-stats-mode"] == "ai" }
+            if input == nil {
+                assistant = next.preferences["personal-ledger-stats-mode"] == "ai"
+                if next.settings["debugMode"]?.flag == true && next.settings["isFirstRun"]?.flag != true {
+                    preferences.diagnostics.start()
+                }
+            }
+            if next.settings["debugMode"]?.flag != true { preferences.diagnostics.stop() }
             newlyCreatedID = nil
             input = next
             budget = LedgerBudget(next.settings["budget"]?.object)

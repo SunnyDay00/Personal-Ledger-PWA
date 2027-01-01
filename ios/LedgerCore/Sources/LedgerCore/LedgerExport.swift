@@ -42,7 +42,7 @@ public struct LedgerExport: Sendable {
         return lower..<upper
     }
 
-    static func filename(_ name: String, at time: Int64, zone: TimeZone) -> String {
+    static func filename(_ name: String, at time: Int64, zone: TimeZone, suffix: String = "csv") -> String {
         let invalid = CharacterSet.controlCharacters.union(CharacterSet(charactersIn: "/\\:"))
         let base = name.components(separatedBy: invalid).joined(separator: "_").trimmingCharacters(
             in: .whitespacesAndNewlines.union(CharacterSet(charactersIn: ".")))
@@ -57,7 +57,7 @@ public struct LedgerExport: Sendable {
         formatter.timeZone = zone
         formatter.dateFormat = "yyyyMMdd_HHmm"
         let stamp = formatter.string(from: Date(timeIntervalSince1970: Double(time) / 1000))
-        return (safe.isEmpty ? "export" : safe) + "_" + stamp + ".csv"
+        return (safe.isEmpty ? "export" : safe) + "_" + stamp + "." + suffix
     }
 }
 

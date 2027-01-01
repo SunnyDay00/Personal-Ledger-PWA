@@ -44,7 +44,7 @@ struct BookSettingsView: View {
             .fileImporter(isPresented: $state.importing, allowedContentTypes: [.commaSeparatedText]) { selection in
                 state.picked(selection)
             }
-            .sheet(item: $state.share) { file in CSVActivitySheet(file: file) }
+            .sheet(item: $state.share) { file in LedgerActivitySheet(file: file) }
             .alert(item: $state.removal) { request in
                 Alert(
                     title: Text("删除账本 “\(request.name)”？本地数据将被清空。"),
@@ -91,8 +91,8 @@ struct BookSettingsView: View {
     }
 }
 
-private struct CSVActivitySheet: UIViewControllerRepresentable {
-    let file: CSVShareFile
+struct LedgerActivitySheet: UIViewControllerRepresentable {
+    let file: LedgerShareFile
     func makeUIViewController(context: Context) -> UIActivityViewController {
         UIActivityViewController(activityItems: [file.url], applicationActivities: nil)
     }

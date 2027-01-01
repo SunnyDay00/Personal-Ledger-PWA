@@ -13,6 +13,7 @@ let package = Package(
                 .copy("Resources/AssistantTools.json"),
                 .copy("Resources/AssistantPrompt.txt"),
                 .copy("Resources/Schema.sql"),
+                .copy("Resources/UpdateLogs.json"),
             ],
             linkerSettings: [.linkedLibrary("sqlite3")]),
         .testTarget(name: "LedgerCoreTests", dependencies: ["LedgerCore"]),
