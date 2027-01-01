@@ -1,0 +1,34 @@
+name: Personal Ledger · iOS 26 原生验收
+
+on:
+  push:
+    branches: [codex/ios-26-native-parity]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  native:
+    if: github.ref == 'refs/heads/codex/ios-26-native-parity' && (github.event_name == 'workflow_dispatch' || contains(github.event.head_commit.message, '【原生验收】'))
+    runs-on: macos-15
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: maxim-lobanov/setup-xcode@v1
+        with:
+          xcode-version: '26'
+      - name: 核对工具链
+        run: |
+          xcodebuild -version
+          xcodebuild -version | grep -E '^Xcode 26[.]'
+      - name: 编译并检查未签名原生应用
+        run: bash ios/Verification/device.sh
+      - uses: actions/upload-artifact@v4
+        with:
+          name: PersonalLedger-iOS26-unsigned
+          path: ${{ runner.temp }}/native-device/PersonalLedger-iOS26-unsigned.ipa
+          if-no-files-found: error
+          retention-days: 7

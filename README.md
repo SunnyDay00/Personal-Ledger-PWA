@@ -1,5 +1,7 @@
 # 个人记账本 · iOS 26 原生重构分支
 
+本分支的 [原生验收流程](.github/workflows/native-ledger.yml) 仅面向 `codex/ios-26-native-parity`。推送提交说明带有“【原生验收】”的版本时，GitHub macOS 使用 Xcode 26 编译原生应用并核对未签名 IPA 的标识、最低系统和资源。应用构建只需要 Xcode 与两个本地 Swift 包。
+
 当前分支从 `main` 的 `983da94` 开始。原生开发目标仅包括 iPhone 和 iPad，沿用原应用的 `com.personal.ledger.pwa` 标识和 `personalledger` URL Scheme。保留原版页面结构、入口与交互。
 
 [原生 Xcode 工程](ios/PersonalLedger.xcodeproj) 使用共享方案 `PersonalLedger`，版本为 7.7.1，构建号为 26。新工程沿用原图标和启动图，独立引用两个本地 Swift 包。原有的 `ios/App` 和 GitHub 工作流仍产生旧版应用。[启动与升级说明](ios/NATIVE.md) 包含侧载签名条件、迁移步骤和验收清单。
