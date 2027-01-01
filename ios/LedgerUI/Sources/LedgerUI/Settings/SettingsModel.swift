@@ -98,6 +98,7 @@ struct BackupSchedule {
     private(set) var bookSettings: BookSettingsModel?
     private(set) var categorySettings: CategorySettingsModel?
     private(set) var autoRecords: AutoRecordModel?
+    private(set) var shortcuts: ShortcutModel?
     private(set) var imageCache: ImageCacheModel?
     private(set) var job: Job?
     private(set) var original: DAVForm?
@@ -139,10 +140,13 @@ struct BackupSchedule {
         categorySettings = nil
         autoRecords?.close()
         autoRecords = nil
+        shortcuts?.close()
+        shortcuts = nil
         imageCache?.close()
         imageCache = nil
         if page == .storage, let home { imageCache = ImageCacheModel(home: home, database: database) }
         if page == .autoRecords, let home { autoRecords = AutoRecordModel(home: home) }
+        if page == .shortcuts, let home { shortcuts = ShortcutModel(home: home) }
         if page == .categories, let home {
             categorySettings = CategorySettingsModel(home: home, database: database)
         }

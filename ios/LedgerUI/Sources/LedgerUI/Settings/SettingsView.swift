@@ -7,7 +7,7 @@ struct SettingsView: View {
     let safe: EdgeInsets
     private var subpage: SettingsDestination? {
         switch state.destination {
-        case .security, .ai, .ledgers, .categories, .autoRecords, .storage, .history, .theme, .layout:
+        case .security, .ai, .ledgers, .categories, .autoRecords, .storage, .history, .theme, .layout, .shortcuts:
             state.destination
         default: nil
         }
@@ -22,6 +22,7 @@ struct SettingsView: View {
         case .storage: "存储空间"
         case .history: "操作历史"
         case .theme: "主题设置"
+        case .shortcuts: "快捷方式"
         case .layout: "界面布局"
         default: "设置"
         }
@@ -48,6 +49,10 @@ struct SettingsView: View {
                             if subpage == .theme { themeSettings } else { layoutSettings }
                         }.padding(.horizontal, 32).padding(.top, safe.top + 72 + 16)
                             .padding(.bottom, safe.bottom + 96 + 40 + 24)
+                    } else if subpage == .shortcuts, let page = state.shortcuts {
+                        group("桌面快捷方式") { ShortcutRows(state: page, accent: accent) }
+                            .padding(.horizontal, 16).padding(.top, safe.top + 72 + 16)
+                            .padding(.bottom, safe.bottom + 96 + 40)
                     } else if subpage == .history {
                         OperationHistoryView(state: state, generation: model.input?.generation)
                             .padding(.horizontal, 16).padding(.top, safe.top + 72 + 16)
@@ -113,6 +118,11 @@ struct SettingsView: View {
                 }
                 Spacer()
                 if subpage == nil { SettingsCloudButton(model: model) }
+                if subpage == .shortcuts, let page = state.shortcuts, page.canCreate {
+                    Button("新建") { page.open() }
+                        .font(.system(size: 14, weight: .medium)).foregroundStyle(accent)
+                        .disabled(page.disabled)
+                }
                 if subpage == .autoRecords, let page = state.autoRecords {
                     Button("新建") { page.open() }
                         .font(.system(size: 14, weight: .medium)).foregroundStyle(accent)

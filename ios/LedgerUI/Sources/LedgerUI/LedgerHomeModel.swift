@@ -52,6 +52,8 @@ public struct LedgerSyncStatus: Sendable {
         stats = StatsSelection()
         ledgerDraft = LedgerDraft()
         newlyCreatedID = nil
+        pendingShortcut = nil
+        homeMenu = []
         input = nil
         book = nil
         timeline = nil
@@ -92,6 +94,28 @@ public struct LedgerSyncStatus: Sendable {
     }
     private(set) var entryTarget: String?
     private(set) var entryClipboard: Data?
+    private(set) var homeMenu: [HomeQuickAction]?
+    private var pendingShortcut: ShortcutRequest?
+
+    /// Called by the iOS host for a launch item or a running scene's quick action.
+    /// An optional image is supplied by the host after paste authorization.
+    @discardableResult
+    public func handleShortcut(_ item: UIApplicationShortcutItem, clipboard: Data? = nil) -> Bool {
+        guard let request = ShortcutRequest(item, clipboard: clipboard) else { return false }
+        guard input != nil else {
+            guard homeMenu == nil else { return false }
+            pendingShortcut = request
+            return true
+        }
+        return openShortcut(request)
+    }
+
+    private func openShortcut(_ request: ShortcutRequest) -> Bool {
+        guard book != nil, settings["isFirstRun"]?.flag != true, !saving, routes.entry == nil else { return false }
+        beginEntry(request.type, ledgerID: request.ledgerID, clipboard: request.clipboard)
+        play(.success)
+        return true
+    }
 
     public func beginEntry(_ type: LedgerEntryType, ledgerID: String? = nil, clipboard: Data? = nil) {
         overlay = .add(type)
@@ -181,6 +205,11 @@ public struct LedgerSyncStatus: Sendable {
             input = next
             budget = LedgerBudget(next.settings["budget"]?.object)
             history = next.history
+            homeMenu = HomeQuickAction.menu(next)
+            if let request = pendingShortcut {
+                pendingShortcut = nil
+                _ = openShortcut(request)
+            }
         } catch {
             if current == revision { report(error) }
         }
@@ -267,6 +296,19 @@ public struct LedgerSyncStatus: Sendable {
         }
         await refresh()
         return result
+    }
+
+    func changeShortcuts(_ change: ShortcutChange, expected: [LedgerShortcut]) async throws {
+        guard !saving, tab == .settings, settingsDestination == .shortcuts else { throw ShortcutIssue.changed }
+        saving = true
+        defer { saving = false }
+        try await database.changeShortcuts(change, expected: expected, at: Date.now.ms)
+        switch change {
+        case .save: play(.success, haptic: .light)
+        case .move: play(.tick, haptic: .light)
+        case .delete: play(.delete, haptic: .medium)
+        }
+        await refresh()
     }
 
     func changeAutoRecords(_ action: AutoRecordChange) async throws {

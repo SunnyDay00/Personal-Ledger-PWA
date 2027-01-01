@@ -4,16 +4,18 @@ import SwiftUI
 /// The parent supplies actual destinations. There are no substitute pages or extra tabs.
 public struct LedgerShell<Page: View, Overlay: View>: View {
     @Bindable private var model: LedgerHomeModel
+    private let publishShortcuts: Bool
     private let page: (LedgerPage) -> Page
     private let overlay: (LedgerOverlay) -> Overlay
     @State private var selection = HomeSelection()
     @Environment(\.scenePhase) private var phase
 
     public init(
-        model: LedgerHomeModel, @ViewBuilder page: @escaping (LedgerPage) -> Page,
+        model: LedgerHomeModel, publishShortcuts: Bool = true, @ViewBuilder page: @escaping (LedgerPage) -> Page,
         @ViewBuilder overlay: @escaping (LedgerOverlay) -> Overlay
     ) {
         self.model = model
+        self.publishShortcuts = publishShortcuts
         self.page = page
         self.overlay = overlay
     }
@@ -57,6 +59,10 @@ public struct LedgerShell<Page: View, Overlay: View>: View {
                     AutoRecordEditor(state: state, accent: Color(uiColor: model.tint), safe: safe)
                         .ignoresSafeArea(.container, edges: .vertical).transition(.opacity).zIndex(5)
                 }
+                if model.tab == .settings, let state = model.preferences.shortcuts, state.presenting {
+                    ShortcutEditor(state: state, accent: Color(uiColor: model.tint))
+                        .transition(.opacity).zIndex(5)
+                }
             }
             .animation(.easeOut(duration: 0.3), value: model.routes.hidesBar)
             .animation(.easeOut(duration: 0.2), value: model.routes.viewingImages)
@@ -70,6 +76,10 @@ public struct LedgerShell<Page: View, Overlay: View>: View {
             await model.preferences.run()
         }
         .task { await model.preferences.monitor() }
+        .onChange(of: model.homeMenu, initial: true) { _, menu in
+            guard publishShortcuts, let menu else { return }
+            UIApplication.shared.shortcutItems = menu.map { $0.item }
+        }
         .onChange(of: phase, initial: true) { _, next in model.preferences.active = next == .active }
         .onChange(of: model.tab) { _, tab in if tab != .home { selection = HomeSelection() } }
         .onChange(of: model.currentLedgerID) { _, _ in selection = HomeSelection() }
@@ -100,7 +110,7 @@ public struct LedgerShell<Page: View, Overlay: View>: View {
         case .settings:
             if let target = model.settingsDestination, target != .security, target != .defaultLedger,
                 target != .ai, target != .ledgers, target != .categories, target != .autoRecords,
-                target != .storage, target != .history, target != .theme, target != .layout
+                target != .storage, target != .history, target != .theme, target != .layout, target != .shortcuts
             {
                 page(.settings)
             } else {
@@ -146,6 +156,7 @@ public struct LedgerShell<Page: View, Overlay: View>: View {
             )
             .id(request.original?.recordID ?? "new")
             .transition(model.settings["enableAnimations"]?.flag == true ? .move(edge: .bottom) : .identity)
+            .zIndex(model.tab == .settings ? 6 : 0)
         }
         if case .syncLog = model.overlay {
             SyncLogView(model: model).transition(.move(edge: .bottom)).zIndex(5)

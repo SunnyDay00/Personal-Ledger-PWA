@@ -120,7 +120,7 @@ final class HomeReview: XCTestCase {
         let source = try HomeReviewSource(pendingIcon: true)
         let model = try await source.makeModel(directory: directory)
         let shell = LedgerShell(
-            model: model, page: { _ in Self.unexpectedRoute() },
+            model: model, publishShortcuts: false, page: { _ in Self.unexpectedRoute() },
             overlay: { _ in Self.unexpectedRoute() })
         let host = UIHostingController(rootView: shell)
         let window = UIWindow(windowScene: scene)
@@ -273,7 +273,8 @@ final class HomeReview: XCTestCase {
         window.overrideUserInterfaceStyle = .light
         window.rootViewController = UIHostingController(
             rootView: LedgerShell(
-                model: model, page: { _ in Self.unexpectedRoute() }, overlay: { _ in Self.unexpectedRoute() }))
+                model: model, publishShortcuts: false, page: { _ in Self.unexpectedRoute() },
+                overlay: { _ in Self.unexpectedRoute() }))
         window.isHidden = false
         defer { window.isHidden = true }
         try await record("25-助手离线对话和依据", window, model)
@@ -353,6 +354,7 @@ final class HomeReview: XCTestCase {
         try await recordEmptyHistory(window, model)
         model.settingsDestination = nil
         try await recordAppearance(window, model)
+        try await recordShortcuts(window, model)
     }
 
     @MainActor private func recordCategories(_ window: UIWindow, _ model: LedgerHomeModel) async throws {
@@ -481,7 +483,8 @@ final class HomeReview: XCTestCase {
         let window = UIWindow(windowScene: scene)
         window.rootViewController = UIHostingController(
             rootView: LedgerShell(
-                model: model, page: { _ in Self.unexpectedRoute() }, overlay: { _ in Self.unexpectedRoute() }))
+                model: model, publishShortcuts: false, page: { _ in Self.unexpectedRoute() },
+                overlay: { _ in Self.unexpectedRoute() }))
         window.isHidden = false
         defer { window.isHidden = true }
         window.overrideUserInterfaceStyle = .light
@@ -527,6 +530,72 @@ final class HomeReview: XCTestCase {
         try await record("69-录入应用新布局和字体增强", window, model)
         model.overlay = nil
         model.select(.settings)
+    }
+
+    @MainActor private func recordShortcuts(_ window: UIWindow, _ model: LedgerHomeModel) async throws {
+        XCTAssertTrue(model.switchBook("life"))
+        model.settingsDestination = .shortcuts
+        let page = try XCTUnwrap(model.preferences.shortcuts)
+        XCTAssertTrue(page.actions.isEmpty)
+        try await record("70-桌面快捷方式空状态", window, model)
+        page.open()
+        XCTAssertEqual(page.title, "个人生活 支出")
+        try await record("71-快捷方式名称账本和动作", window, model)
+        await page.save()
+        page.open()
+        page.select(ledgerID: "trade", type: "income")
+        XCTAssertEqual(page.title, "买卖本 卖出")
+        try await record("72-买卖本快捷方式卖出", window, model)
+        await page.save()
+        let sale = try XCTUnwrap(page.actions.last)
+        await page.apply(.move(id: sale.id, delta: -1), expected: page.actions)
+        XCTAssertEqual(page.actions.first?.id, sale.id)
+        try await record("73-上移后的快捷方式列表", window, model)
+        page.open(try XCTUnwrap(page.actions.first))
+        page.title = "商品卖出"
+        try await record("74-编辑快捷方式自定义名称", window, model)
+        await page.save()
+        for (ledger, type) in [("life", "income"), ("trade", "expense")] {
+            page.open()
+            page.select(ledgerID: ledger, type: type)
+            await page.save()
+        }
+        XCTAssertFalse(page.canCreate)
+        model.preferences.changeAppearance(.mode(.dark))
+        await model.preferences.finishSettingsWrites()
+        try await record("75-四个快捷方式深色", window, model)
+        let first = try XCTUnwrap(model.homeMenu?.first)
+        XCTAssertEqual(first.title, "商品卖出")
+        XCTAssertTrue(model.handleShortcut(first.item))
+        XCTAssertEqual(model.entryTarget, "trade")
+        try await record("76-桌面快捷操作进入卖出", window, model)
+        model.overlay = nil
+        model.settingsDestination = nil
+    }
+
+    @MainActor func testMissingShortcutOnDevice() async throws {
+        guard
+            let scene = UIApplication.shared.connectedScenes.compactMap({ $0 as? UIWindowScene })
+                .first(where: { $0.activationState == .foregroundActive })
+        else { throw XCTSkip("需要前台 iOS 26 测试宿主") }
+        try await withShortcutDatabase { db in
+            try await seedMissingShortcut(db)
+            let model = LedgerHomeModel(database: db)
+            model.syncStatus.online = false
+            await model.refresh()
+            model.select(.settings)
+            model.settingsDestination = .shortcuts
+            let window = UIWindow(windowScene: scene)
+            window.rootViewController = UIHostingController(
+                rootView: LedgerShell(
+                    model: model, publishShortcuts: false, page: { _ in Self.unexpectedRoute() },
+                    overlay: { _ in Self.unexpectedRoute() }))
+            window.isHidden = false
+            defer { window.isHidden = true }
+            XCTAssertEqual(model.input?.shortcutCount, 1)
+            XCTAssertEqual(model.homeMenu, [])
+            try await self.record("77-已删除账本快捷方式失效", window, model)
+        }
     }
 
     @MainActor private static func unexpectedRoute() -> EmptyView {
