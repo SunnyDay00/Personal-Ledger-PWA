@@ -81,6 +81,7 @@ struct BackupSchedule {
     @ObservationIgnored private var nextAutomaticCheck = Date.distantPast
     @ObservationIgnored private var lastAutomaticGeneration: UUID?
     @ObservationIgnored private var runningAutomatic = false
+    @ObservationIgnored private var cacheCleanupAt: Date?
     private var validating = false
     var active = true {
         didSet {
@@ -96,6 +97,7 @@ struct BackupSchedule {
     private(set) var bookSettings: BookSettingsModel?
     private(set) var categorySettings: CategorySettingsModel?
     private(set) var autoRecords: AutoRecordModel?
+    private(set) var imageCache: ImageCacheModel?
     private(set) var job: Job?
     private(set) var original: DAVForm?
     private var savedTiming = SyncTiming()
@@ -119,6 +121,7 @@ struct BackupSchedule {
         schedule = BackupSchedule()
         lastAutomaticGeneration = nil
         nextAutomaticCheck = .distantPast
+        cacheCleanupAt = nil
         lastRevision = nil
         sendAt = nil
         validationNeeded = true
@@ -133,6 +136,9 @@ struct BackupSchedule {
         categorySettings = nil
         autoRecords?.close()
         autoRecords = nil
+        imageCache?.close()
+        imageCache = nil
+        if page == .storage, let home { imageCache = ImageCacheModel(home: home, database: database) }
         if page == .autoRecords, let home { autoRecords = AutoRecordModel(home: home) }
         if page == .categories, let home {
             categorySettings = CategorySettingsModel(home: home, database: database)
@@ -323,6 +329,28 @@ struct BackupSchedule {
         return false
     }
 
+    // A single delayed cleanup per activated session, including offline use.
+    // Reopening settings and changing the limit do not restart this timer.
+    private func maintainImageCache(now: Date) async {
+        guard active else { return }
+        guard let deadline = cacheCleanupAt else {
+            cacheCleanupAt = now.addingTimeInterval(10)
+            return
+        }
+        guard deadline <= now, imageCache?.saving != true else { return }
+        cacheCleanupAt = .distantFuture
+        do {
+            try await database.enforceImageCacheLimit()
+            await imageCache?.load()
+        } catch LedgerFailure.busy {
+            cacheCleanupAt = now.addingTimeInterval(1)
+        } catch is CancellationError {
+            cacheCleanupAt = nil
+        } catch {
+            // A failed startup cleanup must not interrupt normal ledger use.
+        }
+    }
+
     func tick(now: Date) async {
         guard !busy, let home, let account = home.input?.account, !account.needsSetup, !home.saving else { return }
         let online = home.syncStatus.online
@@ -345,6 +373,7 @@ struct BackupSchedule {
             return
         }
         if account.username == nil || !online || !validationNeeded {
+            await maintainImageCache(now: now)
             if await runAutomaticIfNeeded(home, now: now) { return }
         }
         guard online else { return }

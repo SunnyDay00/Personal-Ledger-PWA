@@ -12,7 +12,7 @@ import XCTest
     let tables: [String: [SourceRecord]]
     let icon: Data
 
-    init(assistant: Bool = false) throws {
+    init(assistant: Bool = false, pendingIcon: Bool = false) throws {
         let records = try XCTUnwrap(Bundle.module.url(forResource: "HomeReview", withExtension: "json"))
         let image = try XCTUnwrap(Bundle.module.url(forResource: "ReviewImage", withExtension: "png"))
         icon = try Data(contentsOf: image)
@@ -28,6 +28,14 @@ import XCTest
                 id: "review-icon", value: ["key": .string("review-icon")],
                 bytes: icon.count, mime: "image/png")
         ]
+        if pendingIcon {
+            converted["pending_uploads"] = [
+                SourceRecord(
+                    id: "review-icon",
+                    value: ["key": .string("review-icon"), "createdAt": .number(1_791_691_200_000)],
+                    bytes: icon.count, mime: "image/png")
+            ]
+        }
         if assistant {
             converted["aiConfig"] = [
                 SourceRecord(id: "main", value: ["id": .string("main"), "apiKey": .string("offline-review-only")])
@@ -81,7 +89,9 @@ import XCTest
     }
 
     func chunk(source: String, table: String, id: String, offset: Int) async throws -> Data {
-        guard table == "images", id == "review-icon", offset == 0 else { throw LedgerFailure.invalidRecord }
+        guard ["images", "pending_uploads"].contains(table), id == "review-icon", offset == 0 else {
+            throw LedgerFailure.invalidRecord
+        }
         return icon
     }
 
@@ -106,7 +116,7 @@ final class HomeReview: XCTestCase {
         }
         let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         defer { try? FileManager.default.removeItem(at: directory) }
-        let source = try HomeReviewSource()
+        let source = try HomeReviewSource(pendingIcon: true)
         let model = try await source.makeModel(directory: directory)
         let shell = LedgerShell(
             model: model, page: { _ in Self.unexpectedRoute() },
@@ -335,6 +345,7 @@ final class HomeReview: XCTestCase {
         XCTAssertNil(model.preferences.bookSettings)
         try await recordCategories(window, model)
         try await recordAutoRecords(window, model)
+        try await recordImageCache(window, model)
     }
 
     @MainActor private func recordCategories(_ window: UIWindow, _ model: LedgerHomeModel) async throws {
@@ -421,6 +432,28 @@ final class HomeReview: XCTestCase {
         try await record("56-关闭后保留自动记录金额", window, model)
         model.settingsDestination = nil
         XCTAssertNil(model.preferences.autoRecords)
+    }
+
+    @MainActor private func recordImageCache(_ window: UIWindow, _ model: LedgerHomeModel) async throws {
+        model.settingsDestination = .storage
+        let page = try XCTUnwrap(model.preferences.imageCache)
+        await page.load()
+        XCTAssertEqual(page.status?.count, 1)
+        XCTAssertEqual(page.status?.limit, .mb200)
+        try await record("57-存储空间与默认上限", window, model)
+        await page.apply(.select(.gb1))
+        window.overrideUserInterfaceStyle = .dark
+        XCTAssertEqual(page.status?.limit, .gb1)
+        try await record("58-图片缓存容量深色", window, model)
+        page.askToClear()
+        let request = try XCTUnwrap(page.confirmation)
+        page.confirmation = nil
+        await page.apply(.clear(request))
+        window.overrideUserInterfaceStyle = .light
+        XCTAssertEqual(page.status?.summary, "0 张 (0.00 MB)")
+        try await record("59-清空后的图片缓存", window, model)
+        model.settingsDestination = nil
+        XCTAssertNil(model.preferences.imageCache)
     }
 
     @MainActor private static func unexpectedRoute() -> EmptyView {

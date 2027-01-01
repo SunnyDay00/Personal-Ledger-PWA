@@ -49,6 +49,7 @@ extension LedgerDatabase {
         }
         guard let session = try imageSession(dataset) else { return nil }
         let request = try Self.imageRequest(key: key, token: session.token)
+        let generation = imageCacheGeneration
         let download = try await load(request)
         try Task.checkCancellation()
         guard try activeID() == dataset, let current = try imageSession(dataset), current == session else {
@@ -60,7 +61,9 @@ extension LedgerDatabase {
             CGImageSourceGetCount(source) > 0
         else { throw LedgerFailure.corrupt }
         // A full disk should not prevent displaying a successful download.
-        try? cacheDownloadedImage(download, key: key, dataset: dataset)
+        if generation == imageCacheGeneration {
+            try? cacheDownloadedImage(download, key: key, dataset: dataset)
+        }
         return download.bytes
     }
 

@@ -17,6 +17,7 @@ public actor LedgerDatabase {
     let storage: LocalStorage
     let transfer: LedgerTransfer
     var transferring = false
+    var imageCacheGeneration = UUID()
     private var importing = false
     private var verified: (dataset: String, report: MigrationReport)?
 
