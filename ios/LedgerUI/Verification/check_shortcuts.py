@@ -28,7 +28,8 @@ review = (package / "Tests/LedgerUITests/HomeReview.swift").read_text()
 class ShortcutParity(unittest.TestCase):
     def test_original_entrances_and_list(self):
         self.assertIn("page === 'shortcuts' && homeQuickActions.length < 4", old)
-        self.assertIn("target != .shortcuts", shell)
+        self.assertIn("SettingsView(model: model, state: model.preferences", shell)
+        self.assertIn(".shortcuts", (ui / "Settings/SettingsView.swift").read_text().split("private var subpage:")[1].split("private var title:")[0])
         self.assertIn('row("Zap", "快捷方式"', page)
         self.assertIn("subpage == .shortcuts, let page = state.shortcuts, page.canCreate", page)
         self.assertIn("if state.canCreate", controls)

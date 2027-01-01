@@ -1,0 +1,164 @@
+// Parse the project with the repository's local tools. No builds, network or real accounts.
+const test = require("node:test");
+const assert = require("node:assert/strict");
+const { readFileSync, existsSync } = require("node:fs");
+const { resolve } = require("node:path");
+const { DOMParser } = require("@xmldom/xmldom");
+const plist = require("plist");
+const xcode = require("xcode");
+
+const ios = resolve(__dirname, "..");
+const read = name => readFileSync(resolve(ios, name), "utf8");
+const project = xcode.project(resolve(ios, "PersonalLedger.xcodeproj/project.pbxproj"));
+project.parseSync();
+const objects = project.hash.project.objects;
+const root = objects.PBXProject[project.hash.project.rootObject];
+const targetID = root.targets[0].value;
+const target = objects.PBXNativeTarget[targetID];
+const info = plist.parse(read("NativeApp/Info.plist"));
+const app = read("NativeApp/LedgerApplication.swift");
+const ui = name => read("LedgerUI/Sources/LedgerUI/" + name + ".swift");
+const start = ui("Launch/LedgerLaunch");
+const launch = ui("Launch/LedgerRoot");
+const migration = read("LedgerCore/Sources/LedgerCore/Migration.swift");
+const phases = name => objects["PBX" + name + "BuildPhase"];
+const phaseFiles = name => {
+    const phase = target.buildPhases.map(p => phases(name)[p.value]).find(Boolean);
+    return phase.files.map(f => objects.PBXBuildFile[f.value]);
+};
+const paths = name => phaseFiles(name).map(f => objects.PBXFileReference[f.fileRef].path);
+const configs = item => objects.XCConfigurationList[item.buildConfigurationList].buildConfigurations
+    .map(id => objects.XCBuildConfiguration[id.value]);
+function ordered(source, ...parts) {
+    let pos = 0;
+    for (const part of parts) {
+        const i = source.indexOf(part, pos);
+        assert.ok(i >= 0, "Missing or out of order: " + part);
+        pos = i + part.length;
+    }
+}
+
+test("Shared scheme, product and both configurations point at the native application", () => {
+    assert.equal(root.targets.length, 1);
+    assert.equal(target.name, "PersonalLedger");
+    const product = objects.PBXFileReference[target.productReference];
+    assert.equal(product.path, "PersonalLedger.app");
+    const scheme = new DOMParser().parseFromString(
+        read("PersonalLedger.xcodeproj/xcshareddata/xcschemes/PersonalLedger.xcscheme"), "application/xml");
+    const refs = Array.from(scheme.getElementsByTagName("BuildableReference"));
+    assert.equal(refs.length, 3);
+    for (const element of refs) {
+        assert.equal(element.getAttribute("BlueprintIdentifier"), targetID);
+        assert.equal(element.getAttribute("BuildableName"), product.path);
+        assert.equal(element.getAttribute("ReferencedContainer"), "container:PersonalLedger.xcodeproj");
+    }
+    for (const owner of [root, target]) assert.deepEqual(configs(owner).map(c => c.name), ["Debug", "Release"]);
+    for (const c of configs(root)) {
+        assert.equal(c.buildSettings.IPHONEOS_DEPLOYMENT_TARGET, "26.0");
+        assert.equal(c.buildSettings.SWIFT_VERSION, "6.0");
+    }
+});
+
+test("Original iOS identity, localizations, supported rotations and URL scheme", () => {
+    const old = plist.parse(read("App/App/Info.plist"));
+    for (const key of ["CFBundleDisplayName", "CFBundleURLTypes", "CFBundleLocalizations",
+        "UISupportedInterfaceOrientations", "UISupportedInterfaceOrientations~ipad", "UILaunchStoryboardName"]) {
+        assert.deepEqual(info[key], old[key]);
+    }
+    assert.equal(info.CFBundleIdentifier, "$(PRODUCT_BUNDLE_IDENTIFIER)");
+    assert.equal(info.CFBundleVersion, "$(CURRENT_PROJECT_VERSION)");
+    assert.equal(info.CFBundleShortVersionString, "$(MARKETING_VERSION)");
+    for (const {buildSettings:s} of configs(target)) {
+        assert.equal(s.PRODUCT_BUNDLE_IDENTIFIER, old.CFBundleURLTypes[0].CFBundleURLName);
+        assert.equal(s.MARKETING_VERSION, old.CFBundleShortVersionString);
+        assert.ok(s.CURRENT_PROJECT_VERSION > Number(old.CFBundleVersion));
+        assert.equal(s.INFOPLIST_FILE, "NativeApp/Info.plist");
+        assert.equal(s.TARGETED_DEVICE_FAMILY, '"1,2"');
+        assert.equal(s.SUPPORTS_MACCATALYST, "NO");
+    }
+});
+
+test("Native scene and resources have no alternate web entry or build scripts", () => {
+    assert.equal(info.UIMainStoryboardFile, undefined);
+    const manifest = info.UIApplicationSceneManifest;
+    assert.equal(manifest.UIApplicationSupportsMultipleScenes, false);
+    const scene = manifest.UISceneConfigurations.UIWindowSceneSessionRoleApplication[0];
+    assert.equal(scene.UISceneDelegateClassName, "$(PRODUCT_MODULE_NAME).LedgerSceneDelegate");
+    assert.deepEqual(paths("Sources"), ["LedgerApplication.swift"]);
+    assert.equal(target.buildPhases.length, 3);
+    assert.deepEqual(paths("Resources"), ["App/App/Assets.xcassets", "App/App/Base.lproj/LaunchScreen.storyboard"]);
+    for (const path of paths("Resources")) assert.ok(existsSync(resolve(ios, path)));
+    for (const set of ["AppIcon.appiconset", "Splash.imageset"]) {
+        const folder = "App/App/Assets.xcassets/" + set;
+        for (const image of JSON.parse(read(folder + "/Contents.json")).images) {
+            assert.ok(existsSync(resolve(ios, folder, image.filename)));
+        }
+    }
+    ordered(app, "@main", "class LedgerApplication", "class LedgerSceneDelegate", "UIHostingController(rootView: LedgerRoot(");
+    assert.doesNotMatch(app + launch, /Capacitor|WKWebView|MainViewController|UIWebView/);
+});
+
+test("Local Swift products and all declared app resources exist", () => {
+    const [dependency] = target.packageProductDependencies;
+    assert.equal(phaseFiles("Frameworks")[0].productRef, dependency.value);
+    const product = objects.XCSwiftPackageProductDependency[dependency.value];
+    assert.equal(product.package, root.packageReferences[0].value);
+    assert.equal(objects.XCLocalSwiftPackageReference[product.package].relativePath, "LedgerUI");
+    assert.equal(product.productName, "LedgerUI");
+    assert.match(read("LedgerUI/Package.swift"), /\.package\(path: "\.\.\/LedgerCore"\)/);
+    for (const name of ["LedgerCore", "LedgerUI"]) {
+        const manifest = read(name + "/Package.swift");
+        assert.match(manifest, /\.iOS\("26\.0"\)/);
+        assert.doesNotMatch(manifest, /\.package\(url:/);
+        const copies = [...manifest.matchAll(/\.copy\("([^"]+)"\)/g)];
+        assert.ok(copies.length >= 5);
+        for (const [, path] of copies) assert.ok(existsSync(resolve(ios, name, "Sources", name, path)), path);
+    }
+    assert.match(launch, /LedgerShell\(model: home\)/);
+    assert.doesNotMatch(ui("LedgerShell"), /page\(\.|hostOverlay|EmptyView/);
+});
+
+test("No automatic empty guest on failed, partial or interrupted migration", () => {
+    ordered(migration, "public func inspectInstallation()", "if try isActive()", "LegacyReader(resources: .module)",
+        "if inventory.confirmsEmptyOrigin", "!hasStagedCopy()", "SELECT record_id FROM records LIMIT 1", ".confirmNew(receipt)");
+    ordered(migration, "func confirmNewInstallation(_ receipt: UUID, from", "receipt == newInstallation",
+        "newInstallation = nil", "try await inspectOrigin(reader)", "inventory.confirmsEmptyOrigin", "try prepareConfirmedNewInstallation()");
+    ordered(start, "case .confirmNew(let receipt)", "phase = .newInstall(receipt)", "func confirmNew(",
+        "case .newInstall(let current)", "try await database.confirmNewInstallation(receipt)", "try await showHome");
+    assert.doesNotMatch(start.split("private func stop(")[1], /confirmNewInstallation|activate\(|showHome\(/);
+    assert.match(launch, /确认是新装，继续/);
+});
+
+test("Activation requires the reviewed report and discard is limited to staging", () => {
+    ordered(start, "case .review(let report)", "phase = .review(report)", "func activate(", "current == report",
+        "try await database.activate(report)", "try await showHome");
+    ordered(migration, "public func activate(", "pending.report == report", "SET active=staging, staging=NULL");
+    ordered(migration, "public func discardUnactivatedCopy(", "!isActive()", "dataset=(SELECT staging FROM identity");
+    assert.match(launch, /确认迁移并打开账本/);
+    assert.match(launch, /丢弃暂存副本并重新读取/);
+    assert.doesNotMatch(migration, /accountRequest\(|URLSession|syncAccount\(/);
+});
+
+test("Cold and warm scene delivery consumes a request once before reading an image", () => {
+    ordered(app, "connectionOptions.shortcutItem", "launch.open(item)", "connectionOptions.urlContexts", "launch.open(url)");
+    ordered(app, "openURLContexts", "launch?.open(url)", "performActionFor", "completionHandler(launch?.open(shortcutItem)");
+    ordered(start, "pasteboard.hasImages", "pasteboard.image?.pngData()");
+    ordered(start, "func deliver()", "guard active, case .ready", "pending = nil", "guard home.canOpenShortcut",
+        "request.clipboard = readImage()", "home.receive(request)");
+    assert.doesNotMatch(start, /pasteboard\.(items|string|strings|urls)\b/);
+    assert.match(ui("LedgerHomeModel"), /routes\.entry == nil/);
+});
+
+test("Legacy entry fields reach a new editable draft without saving", () => {
+    const old = read("../components/Layout.tsx").split("const openAddFromUrl")[1].split("Handle Deep Links")[0];
+    const queryNames = [...new Set(Array.from(old.matchAll(/params\.get\('([^']+)'\)/g), m => m[1]))];
+    const parser = ui("Launch/EntryLink");
+    const fields = [...new Set(Array.from(parser.matchAll(/(?:label|value)\("([^"]+)"\)/g), m => m[1]))];
+    assert.deepEqual(fields.sort(), queryNames.sort());
+    assert.equal(fields.length, 7);
+    ordered(parser, '"personalledger"', '"add"', 'value("ledgerId") ?? value("ledger_id")');
+    ordered(ui("LedgerHomeModel"), "beginEntry(request.type", "request.prefill?.ledgerName",
+        "entryTarget = named.recordID", "entryPrefill = request.prefill");
+    ordered(ui("Entry/EntryDraft"), "original == nil ? prefill : nil", "seed?.note", "seed?.amount", "seed?.categoryName");
+    assert.doesNotMatch(parser + app + start, /saveEntry|saveFromEntry|apply\(|syncAccount|\.submit\(/);
+});

@@ -17,6 +17,11 @@ struct Inventory: Codable, Equatable, Sendable {
     }
     let sources: [Source]
     let preferences: [String: String]
+    var emptyOrigin: Bool? = nil
+
+    var confirmsEmptyOrigin: Bool {
+        emptyOrigin == true && sources.isEmpty && preferences.isEmpty
+    }
 
     func select() throws -> Source {
         let populated = sources.filter { $0.counts.values.contains { $0 > 0 } }

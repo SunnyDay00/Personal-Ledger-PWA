@@ -23,7 +23,8 @@ class AssistantSettingsChecks(unittest.TestCase):
     def test_route_and_order(self):
         parent = (settings / "SettingsView.swift").read_text()
         self.assertIn('row("Sparkles", "AI 助手", "DeepSeek", .ai)', parent)
-        self.assertIn("target != .ai", (ui / "LedgerShell.swift").read_text())
+        self.assertIn("SettingsView(model: model, state: model.preferences", (ui / "LedgerShell.swift").read_text())
+        self.assertIn(".ai", (ui / "Settings/SettingsView.swift").read_text().split("private var subpage:")[1].split("private var title:")[0])
         self.assertIn("AssistantSettingsView(editor: editor", parent)
         self.assertIn("safe.top + 72)", parent)
         self.assertIn("safe.bottom + 96 + 32", parent)

@@ -11,13 +11,6 @@ struct HomeRoutes {
         return searchCovered
     }
 
-    var hostOverlay: LedgerOverlay? {
-        switch presented {
-        case .syncLog: return presented
-        case .add, .edit, .budget, .search, .images, nil: return nil
-        }
-    }
-
     var entry: (type: LedgerEntryType, original: Fields?)? {
         switch presented {
         case .add(let type): return (type, nil)

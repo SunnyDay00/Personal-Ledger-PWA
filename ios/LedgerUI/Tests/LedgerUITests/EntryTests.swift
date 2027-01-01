@@ -47,7 +47,7 @@ import Testing
     #expect(model.switchBook("trade"))
     model.overlay = .search
     model.overlay = .edit(original)
-    #expect(model.routes.searchCovered && model.routes.hostOverlay == nil)
+    #expect(model.routes.searchCovered && model.routes.entry?.original != nil)
     var current = EntryDraft(input: input, current: "trade", type: .income, original: original)
     #expect(current.ledgerID == "life" && !current.trading && current.type == .expense)
     #expect(current.amount.raw == "12.5" && !current.collapsed)

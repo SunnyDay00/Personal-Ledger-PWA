@@ -80,7 +80,7 @@ struct EntryDraft {
 
     init(
         input: HomeInput, current: String, type requested: LedgerEntryType,
-        original: Fields? = nil, now: Date = .now, clipboardImage: Data? = nil
+        original: Fields? = nil, now: Date = .now, clipboardImage: Data? = nil, prefill: EntryPrefill? = nil
     ) {
         let ledger = original?["ledgerId"]?.string ?? current
         let catalog = SearchCatalog(input, ledgerID: ledger)
@@ -93,7 +93,8 @@ struct EntryDraft {
         layout = EntryLayout(input.settings)
         type = original?["type"]?.string.flatMap(LedgerEntryType.init(rawValue:)) ?? requested
         categoryID = original?["categoryId"]?.string
-        note = original?["note"]?.string ?? ""
+        let seed = original == nil ? prefill : nil
+        note = original?["note"]?.string ?? seed?.note ?? ""
         date = original?["date"]?.millis.map { Date(ms: $0) } ?? now
         photos = original?["attachments"]?.array?.compactMap { $0.string.map(EntryPhoto.init(key:)) } ?? []
         if let clipboardImage { photos.append(EntryPhoto(data: clipboardImage)) }
@@ -102,7 +103,7 @@ struct EntryDraft {
         if let gross, units > 0 {
             amount = EntryAmount(LedgerMath.rounded(gross / units))
         } else {
-            amount = EntryAmount(gross ?? original?["amount"]?.number ?? 0)
+            amount = EntryAmount(gross ?? original?["amount"]?.number ?? seed?.amount ?? 0)
         }
         quantity = Self.raw(original?["tradeQuantity"]?.number ?? 1)
         fee = Self.raw(original?["tradeFeeRate"]?.number ?? 0)
@@ -112,6 +113,13 @@ struct EntryDraft {
             trading ? try? LedgerMath.inventory(live, ledgerID: ledger, excluding: original?["id"]?.string) : nil
         lots = inventory?.lots ?? [:]
         stockFailed = trading && inventory == nil
+        if let name = seed?.categoryName {
+            let requestedKind = trading ? "trade" : requested.rawValue
+            categoryID =
+                catalog.categories.first {
+                    $0["type"]?.string == requestedKind && $0["name"]?.string == name
+                }?.recordID
+        }
         collapsed = categoryID == nil
         choosing = trading && categoryID == nil
         if selected == nil {

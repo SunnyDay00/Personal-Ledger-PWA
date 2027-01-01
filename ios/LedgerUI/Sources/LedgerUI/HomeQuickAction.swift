@@ -33,7 +33,8 @@ struct HomeQuickAction: Equatable {
 struct ShortcutRequest {
     let ledgerID: String?
     let type: LedgerEntryType
-    let clipboard: Data?
+    var clipboard: Data?
+    var prefill: EntryPrefill?
 
     @MainActor init?(_ item: UIApplicationShortcutItem, clipboard: Data?) {
         self.clipboard = clipboard

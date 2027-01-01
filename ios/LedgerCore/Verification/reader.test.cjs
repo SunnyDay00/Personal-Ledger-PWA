@@ -11,7 +11,7 @@ function fixture() {
     const indexedDB = new IDBFactory();
     const saved = new Map();
     const location = {protocol:"capacitor:", host:"localhost"};
-    const localStorage = {getItem:key=>saved.get(key) ?? null};
+    const localStorage = {get length(){return saved.size}, getItem:key=>saved.get(key) ?? null};
     const context = vm.createContext({indexedDB, IDBKeyRange, location, localStorage, Blob, btoa});
     vm.runInContext(script,context);
     const call = args=>context.readLegacy(args);
@@ -35,6 +35,21 @@ function fixture() {
 }
 
 const source = "FinanceDB_v9";
+test("Only a verified empty origin can offer new installation confirmation",async()=>{
+    const f=fixture();
+    assert.equal((await f.manifest()).emptyOrigin,true);
+    f.saved.set("unknown-preference","private");
+    const traces=await f.manifest();
+    assert.equal(traces.emptyOrigin,undefined);
+    assert.ok(!JSON.stringify(traces).includes("private"));
+    f.saved.clear();
+    await f.create("other",1,{});
+    assert.equal((await f.manifest()).emptyOrigin,undefined);
+    const emptyStore=fixture();
+    await emptyStore.create(source,50,{ledgers:[]});
+    assert.equal((await emptyStore.manifest()).emptyOrigin,undefined);
+    assert.equal((await emptyStore.indexedDB.databases()).length,1);
+});
 test("Missing databases, old cleanup and wrong origin do not create any data",async()=>{
     const f=fixture();
     assert.deepEqual((await f.manifest()).sources,[]);

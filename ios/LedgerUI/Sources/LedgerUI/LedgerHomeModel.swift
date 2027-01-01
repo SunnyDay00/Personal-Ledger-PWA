@@ -4,7 +4,6 @@ import SwiftUI
 import UIKit
 
 public enum LedgerTab: String { case home, stats, ledgers, settings }
-public enum LedgerPage { case onboarding, statistics, assistant, ledgers, settings }
 public enum LedgerOverlay {
     case add(LedgerEntryType)
     case edit(Fields)
@@ -92,11 +91,13 @@ public struct LedgerSyncStatus: Sendable {
         set {
             entryTarget = nil
             entryClipboard = nil
+            entryPrefill = nil
             routes.show(newValue)
         }
     }
     private(set) var entryTarget: String?
     private(set) var entryClipboard: Data?
+    private(set) var entryPrefill: EntryPrefill?
     private(set) var homeMenu: [HomeQuickAction]?
     private var pendingShortcut: ShortcutRequest?
 
@@ -105,6 +106,10 @@ public struct LedgerSyncStatus: Sendable {
     @discardableResult
     public func handleShortcut(_ item: UIApplicationShortcutItem, clipboard: Data? = nil) -> Bool {
         guard let request = ShortcutRequest(item, clipboard: clipboard) else { return false }
+        return receive(request)
+    }
+
+    func receive(_ request: ShortcutRequest) -> Bool {
         guard input != nil else {
             guard homeMenu == nil else { return false }
             pendingShortcut = request
@@ -113,9 +118,20 @@ public struct LedgerSyncStatus: Sendable {
         return openShortcut(request)
     }
 
+    var canOpenShortcut: Bool {
+        book != nil && settings["isFirstRun"]?.flag != true && !saving && routes.entry == nil
+            && preferences.job != .logout
+    }
+
     private func openShortcut(_ request: ShortcutRequest) -> Bool {
-        guard book != nil, settings["isFirstRun"]?.flag != true, !saving, routes.entry == nil else { return false }
+        guard canOpenShortcut else { return false }
         beginEntry(request.type, ledgerID: request.ledgerID, clipboard: request.clipboard)
+        if let name = request.prefill?.ledgerName,
+            let named = input?.books.first(where: { $0["name"]?.string == name })
+        {
+            entryTarget = named.recordID
+        }
+        entryPrefill = request.prefill
         play(.success)
         return true
     }

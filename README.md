@@ -2,9 +2,11 @@
 
 当前分支从 `main` 的 `983da94` 开始。原生开发目标仅包括 iPhone 和 iPad，沿用原应用的 `com.personal.ledger.pwa` 标识和 `personalledger` URL Scheme。保留原版页面结构、入口与交互。
 
-第三阶段的 [LedgerCore](ios/LedgerCore/README.md) 是独立的本机 Swift 包，包含原版数据只读提取、加密暂存、验收后切换、记账规则和原账号协议字段映射。当前没有接入旧应用启动路径。旧工程及其构建工作流仍产生原版应用。不要使用下面的历史构建步骤验证新包。
+[原生 Xcode 工程](ios/PersonalLedger.xcodeproj) 使用共享方案 `PersonalLedger`，版本为 7.7.1，构建号为 26。新工程沿用原图标和启动图，独立引用两个本地 Swift 包。原有的 `ios/App` 和 GitHub 工作流仍产生旧版应用。[启动与升级说明](ios/NATIVE.md) 包含侧载签名条件、迁移步骤和验收清单。
 
-第四阶段的 [LedgerUI](ios/LedgerUI/README.md) 包含原生首页、原版 UIKit 液态玻璃底栏，以及从首页打开的预算设置、搜索和图片浏览器。预算沿用即时保存，搜索历史只保存在本机。用户打开附件时优先读取本机图片，缺图可用原账号的既有 GET 接口读取。首次设置仍待接入。
+[LedgerCore](ios/LedgerCore/README.md) 是独立的本机 Swift 包，包含原版数据只读提取、加密暂存、验收后切换、记账规则和原账号协议字段映射。已激活时优先使用原生库。升级时只读检查旧来源，核对通过并经用户确认后才切换。只有确认旧来源和原生库都为空时才询问是否新装，用户确认后再次检查。
+
+[LedgerUI](ios/LedgerUI/README.md) 包含原生首页、原版 UIKit 液态玻璃底栏，以及从首页打开的预算设置、搜索和图片浏览器。预算沿用即时保存，搜索历史只保存在本机。用户打开附件时优先读取本机图片，缺图可用原账号的既有 GET 接口读取。首次设置与恢复已由原生启动流程接入。
 
 [记账录入和编辑](ios/LedgerUI/Sources/LedgerUI/Entry) 已接到底栏加号、首页流水和搜索结果。普通本先选分类，买卖本先选类目，沿用原来四行计算键盘、图片和备注、批次、卡密及入账汇率规则。本机保存会同时写入原图、待上传记录、流水及待同步队列。仅在确认移除、保存成功、图片无其他引用且原账号登录有效时才尝试调用已有图片删除接口。账号同步按原对象键上传待传原图。
 
@@ -26,7 +28,7 @@
 
 [个性化设置](ios/LedgerUI/Sources/LedgerUI/Settings/AppearanceSettingsView.swift) 沿用主题设置和界面布局两个入口。自动、浅色、深色三种模式与八个主题色作用于页面和原生底栏。键盘高度为 20% 至 60%，最低 250 点，分类每行 4 至 6 个。字体增强用于记账分类。震动、强度和操作音效保留在设置首页。修改后即时显示，保存时只写变化的设置字段，不改各账本自身的主题色。
 
-[快捷方式](ios/LedgerUI/Sources/LedgerUI/Settings/ShortcutSettingsView.swift) 保留右上角和列表底部的新建入口，最多四项。支持改名、切换账本与收支或买卖动作、上下移动和确认删除。失效项保留在设置中供修复，桌面只显示有效项。沿用原有 `homeQuickActions` 字段。[桌面快捷操作](ios/LedgerUI/Sources/LedgerUI/HomeQuickAction.swift) 的菜单发布和记账入口已写入 Swift 包，正式应用仍使用原版入口。
+[快捷方式](ios/LedgerUI/Sources/LedgerUI/Settings/ShortcutSettingsView.swift) 保留右上角和列表底部的新建入口，最多四项。支持改名、切换账本与收支或买卖动作、上下移动和确认删除。失效项保留在设置中供修复，桌面只显示有效项。沿用原有 `homeQuickActions` 字段。[桌面快捷操作](ios/LedgerUI/Sources/LedgerUI/HomeQuickAction.swift) 的菜单发布和记账入口已接入原生场景。冷启动和运行中的 `personalledger://add` 支持金额、备注、类型、分类、账本名与两种账本编号。仅有图片时尝试读取剪贴板，拒绝后继续填写草稿，需手动保存。
 
 [AI 数据助手](ios/LedgerUI/Sources/LedgerUI/Assistant) 沿用底栏第二个位置的长按菜单。支持历史抽屉、对话管理、推荐问题、离线查看、停止、重试、复制与查询依据。切到其他底栏页面后保留会话和进行中的问答。未配置时沿原路径转到设置标签，再从管理分组打开 AI 助手。
 
@@ -38,7 +40,7 @@
 
 [手动导出 JSON](ios/LedgerCore/Sources/LedgerCore/JSONExport.swift) 每次默认去除登录凭据、WebDAV 连接配置、AI 密钥和可能泄露凭据的同步错误详情。选择完整导出并再次确认才会保留旧版敏感配置。两种文件都包含跨账本流水、备注和商品卡密，只有附件键，不含图片原件和 AI 对话。导出文件为明文，请妥善保管。此选择不改账号同步和 WebDAV 的字段。
 
-[账号同步](ios/LedgerCore/Sources/LedgerCore/AccountSync.swift) 沿用原账号接口、字段白名单、图片键与增量回执。首次全量读取失败时停止接管，防止误向已有账号上传全量本机数据。[WebDAV 备份与恢复](ios/LedgerCore/Sources/LedgerCore/Backup.swift) 都会先读取、合并，再写回变化的文件。沿用旧版文件与配置范围，备份可含 WebDAV 密码和 AI 密钥。新代码尚未接管旧应用，也未用真实服务器验证。
+[账号同步](ios/LedgerCore/Sources/LedgerCore/AccountSync.swift) 沿用原账号接口、字段白名单、图片键与增量回执。首次全量读取失败时停止接管，防止误向已有账号上传全量本机数据。[WebDAV 备份与恢复](ios/LedgerCore/Sources/LedgerCore/Backup.swift) 都会先读取、合并，再写回变化的文件。沿用旧版文件与配置范围，备份可含 WebDAV 密码和 AI 密钥。原生工程未用真实服务器验证。
 
 [首启、账号和恢复](ios/LedgerUI/Sources/LedgerUI/Onboarding) 保留原版欢迎页的五个入口。创建新账本与暂不登录都进入同一命名页，默认名称为“个人生活”。首次登录或注册先完整拉取，已有账本直接使用，拉取失败不建本。只有已确认的新装或退出重置后的空数据集进入引导。旧版读取异常时停止迁移。
 
@@ -46,7 +48,7 @@
 
 [首页、录入、统计、账本、助手、设置及首启验收代码](ios/LedgerUI/Tests/LedgerUITests/HomeReview.swift) 用合成数据加载正式 SwiftUI 视图，预留九十五个 iOS 验收场景。目前仅完成源码和离线检查，尚未编译、运行或确认视觉效果。
 
-**P01、P02 后的开发顺序**　下一步将 Swift 包接入正式 iOS 应用，包括升级迁移、快捷操作及 `personalledger://add` 的冷启动和运行中唤起。后续单独验收构建和原生页面、同签覆盖与数据一致性，最后才可交付 IPA。
+**原生工程验收状态**　已完成应用入口和两个 Swift 包的源码接入。142 项离线检查及矢量资源核对通过。尚未编译或制作原生 IPA。后续需检查 Xcode 构建、真实页面、同签覆盖与数据一致性。
 
 本分支不调整已部署的 Worker、服务端表结构、对象键名或备份格式。原版源码及以下说明保留作历史行为和协议的核对依据。重签安装可能改变应用标识，请保留旧安装和本机数据，避免卸载、退出账号或清空数据。
 

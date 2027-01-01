@@ -19,13 +19,13 @@ struct EntryView: View {
 
     init(
         model: LedgerHomeModel, input: HomeInput, current: String, type: LedgerEntryType,
-        original: Fields? = nil, clipboardImage: Data? = nil
+        original: Fields? = nil, clipboardImage: Data? = nil, prefill: EntryPrefill? = nil
     ) {
         self.model = model
         _draft = State(
             initialValue: EntryDraft(
                 input: input, current: current, type: type,
-                original: original, clipboardImage: clipboardImage))
+                original: original, clipboardImage: clipboardImage, prefill: prefill))
     }
 
     private var accent: Color { Color(uiColor: model.tint) }

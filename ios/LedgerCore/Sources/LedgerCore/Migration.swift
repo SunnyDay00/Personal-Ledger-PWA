@@ -1,6 +1,12 @@
 import CryptoKit
 import Foundation
 
+public enum LedgerInstallation: Sendable {
+    case active
+    case confirmNew(UUID)
+    case review(MigrationReport)
+}
+
 public struct MigrationReport: Sendable, Equatable {
     public let database: String
     public let version: Int
@@ -19,6 +25,7 @@ public actor LedgerDatabase {
     var transferring = false
     var imageCacheGeneration = UUID()
     private var importing = false
+    private var newInstallation: UUID?
     private var verified: (dataset: String, report: MigrationReport)?
 
     public init() throws {
@@ -45,9 +52,60 @@ public actor LedgerDatabase {
         return id
     }
 
-    /// Host entry point only after positively identifying a new install.
+    public func inspectInstallation() async throws -> LedgerInstallation {
+        if try isActive() { return .active }
+        let reader = try await LegacyReader(resources: .module)
+        try await reader.start()
+        return try await inspectInstallation(from: reader)
+    }
+
+    public func hasStagedCopy() throws -> Bool {
+        try storage.scalar("SELECT staging FROM identity WHERE singleton=1") != nil
+    }
+
+    private func inspectOrigin(_ reader: any LegacySource) async throws -> Inventory {
+        guard !importing, try !isActive() else { throw LedgerFailure.busy }
+        importing = true
+        defer { importing = false }
+        let inventory = try await reader.inventory()
+        try Task.checkCancellation()
+        return inventory
+    }
+
+    func inspectInstallation(from reader: any LegacySource) async throws -> LedgerInstallation {
+        newInstallation = nil
+        if try isActive() { return .active }
+        let inventory = try await inspectOrigin(reader)
+        if inventory.confirmsEmptyOrigin {
+            guard verified == nil, try !hasStagedCopy(),
+                try storage.scalar("SELECT record_id FROM records LIMIT 1") == nil
+            else { throw LedgerFailure.incomplete }
+            let receipt = UUID()
+            newInstallation = receipt
+            return .confirmNew(receipt)
+        }
+        _ = try inventory.select()
+        return .review(try await stage(from: reader, expected: inventory))
+    }
+
+    public func confirmNewInstallation(_ receipt: UUID) async throws {
+        guard receipt == newInstallation else { throw LedgerFailure.sourceChanged }
+        let reader = try await LegacyReader(resources: .module)
+        try await reader.start()
+        try await confirmNewInstallation(receipt, from: reader)
+    }
+
+    func confirmNewInstallation(_ receipt: UUID, from reader: any LegacySource) async throws {
+        guard receipt == newInstallation else { throw LedgerFailure.sourceChanged }
+        newInstallation = nil
+        let inventory = try await inspectOrigin(reader)
+        guard inventory.confirmsEmptyOrigin else { throw LedgerFailure.sourceChanged }
+        try prepareConfirmedNewInstallation()
+    }
+
+    /// Only the verified confirmation path and isolated tests may initialize a store.
     /// Never call this as a fallback for a failed, missing or ambiguous legacy read.
-    public func prepareConfirmedNewInstallation() throws {
+    func prepareConfirmedNewInstallation() throws {
         guard !importing, verified == nil, !transferring, let version = LedgerRelease.history.first?.version
         else { throw LedgerFailure.busy }
         try storage.transaction {
@@ -74,12 +132,14 @@ public actor LedgerDatabase {
 
     /// Every resumed run reads the source again and compares previously saved
     /// rows and parts. It cannot skip a changed prefix of an interrupted export.
-    func stage(from reader: any LegacySource) async throws -> MigrationReport {
+    func stage(from reader: any LegacySource, expected: Inventory? = nil) async throws -> MigrationReport {
         guard !importing, try !isActive() else { throw LedgerFailure.busy }
         importing = true
         verified = nil
+        newInstallation = nil
         defer { importing = false }
         let inventory = try await reader.inventory()
+        if let expected, expected != inventory { throw LedgerFailure.sourceChanged }
         let source = try inventory.select()
         let dataset = try storage.transaction {
             if let previous = try storage.scalar("SELECT staging FROM identity WHERE singleton=1") {

@@ -1,23 +1,15 @@
 import LedgerCore
 import SwiftUI
 
-/// The parent supplies actual destinations. There are no substitute pages or extra tabs.
-public struct LedgerShell<Page: View, Overlay: View>: View {
+public struct LedgerShell: View {
     @Bindable private var model: LedgerHomeModel
     private let publishShortcuts: Bool
-    private let page: (LedgerPage) -> Page
-    private let overlay: (LedgerOverlay) -> Overlay
     @State private var selection = HomeSelection()
     @Environment(\.scenePhase) private var phase
 
-    public init(
-        model: LedgerHomeModel, publishShortcuts: Bool = true, @ViewBuilder page: @escaping (LedgerPage) -> Page,
-        @ViewBuilder overlay: @escaping (LedgerOverlay) -> Overlay
-    ) {
+    public init(model: LedgerHomeModel, publishShortcuts: Bool = true) {
         self.model = model
         self.publishShortcuts = publishShortcuts
-        self.page = page
-        self.overlay = overlay
     }
 
     public var body: some View {
@@ -79,7 +71,7 @@ public struct LedgerShell<Page: View, Overlay: View>: View {
         .preferredColorScheme(model.themeMode == "dark" ? .dark : (model.themeMode == "light" ? .light : nil))
         .task {
             await LedgerShareFile.cleanPreviousSession()
-            await model.refresh()
+            if model.input == nil { await model.refresh() }
             await model.preferences.run()
         }
         .task { await model.preferences.monitor() }
@@ -115,16 +107,8 @@ public struct LedgerShell<Page: View, Overlay: View>: View {
             }
         case .ledgers: ledgerManagement(safe: safe)
         case .settings:
-            if let target = model.settingsDestination, target != .security, target != .defaultLedger,
-                target != .ai, target != .ledgers, target != .categories, target != .autoRecords,
-                target != .storage, target != .history, target != .theme, target != .layout, target != .shortcuts,
-                target != .about
-            {
-                page(.settings)
-            } else {
-                SettingsView(model: model, state: model.preferences, safe: safe)
-                    .ignoresSafeArea(.container, edges: .vertical)
-            }
+            SettingsView(model: model, state: model.preferences, safe: safe)
+                .ignoresSafeArea(.container, edges: .vertical)
         }
         if model.assistantMounted {
             AssistantView(model: model, chat: model.chat, safe: safe)
@@ -160,7 +144,7 @@ public struct LedgerShell<Page: View, Overlay: View>: View {
         if let request = model.routes.entry, let input = model.entryInput, let current = model.currentLedgerID {
             EntryView(
                 model: model, input: input, current: model.entryTarget ?? current, type: request.type,
-                original: request.original, clipboardImage: model.entryClipboard
+                original: request.original, clipboardImage: model.entryClipboard, prefill: model.entryPrefill
             )
             .id(request.original?.recordID ?? "new")
             .transition(model.settings["enableAnimations"]?.flag == true ? .move(edge: .bottom) : .identity)
@@ -168,8 +152,6 @@ public struct LedgerShell<Page: View, Overlay: View>: View {
         }
         if case .syncLog = model.overlay {
             SyncLogView(model: model).transition(.move(edge: .bottom)).zIndex(5)
-        } else if let route = model.routes.hostOverlay {
-            overlay(route)
         }
     }
 

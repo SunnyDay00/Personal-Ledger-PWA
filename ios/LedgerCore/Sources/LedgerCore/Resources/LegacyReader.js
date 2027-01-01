@@ -71,7 +71,9 @@ async function readLegacy(request) {
             const value = localStorage.getItem(key);
             if (value !== null) preferences[key] = value;
         }
-        return JSON.stringify({sources,preferences});
+        // Missing FinanceDB alone cannot establish a new install. Expose no unknown keys.
+        const emptyOrigin = databases.length === 0 && localStorage.length === 0;
+        return JSON.stringify({sources,preferences,...(emptyOrigin ? {emptyOrigin:true} : {})});
     }
     const { source, table, after, offset, id } = request;
     if (!tables.includes(table)) fail('table');

@@ -31,7 +31,8 @@ class AppearanceParity(unittest.TestCase):
     def test_two_original_routes_and_layout(self):
         for route, title in [("theme", "主题设置"), ("layout", "界面布局")]:
             self.assertIn(f"setPage('{route}')", legacy)
-            self.assertIn(f"target != .{route}", shell)
+            self.assertIn("SettingsView(model: model, state: model.preferences", shell)
+            self.assertIn(f".{route}", (ui / "Settings/SettingsView.swift").read_text().split("private var subpage:")[1].split("private var title:")[0])
             self.assertIn(f'case .{route}: "{title}"', page)
             self.assertIn(f"{route}Settings", controls)
         self.assertIn(".padding(.horizontal, 32)", page)

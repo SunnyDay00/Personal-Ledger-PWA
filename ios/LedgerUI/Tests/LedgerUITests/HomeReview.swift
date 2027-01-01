@@ -119,9 +119,7 @@ final class HomeReview: XCTestCase {
         defer { try? FileManager.default.removeItem(at: directory) }
         let source = try HomeReviewSource(pendingIcon: true)
         let model = try await source.makeModel(directory: directory)
-        let shell = LedgerShell(
-            model: model, publishShortcuts: false, page: { _ in Self.unexpectedRoute() },
-            overlay: { _ in Self.unexpectedRoute() })
+        let shell = LedgerShell(model: model, publishShortcuts: false)
         let host = UIHostingController(rootView: shell)
         let window = UIWindow(windowScene: scene)
         window.rootViewController = host
@@ -272,9 +270,7 @@ final class HomeReview: XCTestCase {
         let window = UIWindow(windowScene: scene)
         window.overrideUserInterfaceStyle = .light
         window.rootViewController = UIHostingController(
-            rootView: LedgerShell(
-                model: model, publishShortcuts: false, page: { _ in Self.unexpectedRoute() },
-                overlay: { _ in Self.unexpectedRoute() }))
+            rootView: LedgerShell(model: model, publishShortcuts: false))
         window.isHidden = false
         defer { window.isHidden = true }
         try await record("25-助手离线对话和依据", window, model)
@@ -483,9 +479,7 @@ final class HomeReview: XCTestCase {
         model.settingsDestination = .history
         let window = UIWindow(windowScene: scene)
         window.rootViewController = UIHostingController(
-            rootView: LedgerShell(
-                model: model, publishShortcuts: false, page: { _ in Self.unexpectedRoute() },
-                overlay: { _ in Self.unexpectedRoute() }))
+            rootView: LedgerShell(model: model, publishShortcuts: false))
         window.isHidden = false
         defer { window.isHidden = true }
         window.overrideUserInterfaceStyle = .light
@@ -588,9 +582,7 @@ final class HomeReview: XCTestCase {
             model.settingsDestination = .shortcuts
             let window = UIWindow(windowScene: scene)
             window.rootViewController = UIHostingController(
-                rootView: LedgerShell(
-                    model: model, publishShortcuts: false, page: { _ in Self.unexpectedRoute() },
-                    overlay: { _ in Self.unexpectedRoute() }))
+                rootView: LedgerShell(model: model, publishShortcuts: false))
             window.isHidden = false
             defer { window.isHidden = true }
             XCTAssertEqual(model.input?.shortcutCount, 1)
@@ -645,9 +637,7 @@ final class HomeReview: XCTestCase {
             let state = try XCTUnwrap(model.onboarding)
             let window = UIWindow(windowScene: scene)
             window.rootViewController = UIHostingController(
-                rootView: LedgerShell(
-                    model: model, publishShortcuts: false, page: { _ in Self.unexpectedRoute() },
-                    overlay: { _ in Self.unexpectedRoute() }))
+                rootView: LedgerShell(model: model, publishShortcuts: false))
             window.overrideUserInterfaceStyle = .light
             window.isHidden = false
             defer { window.isHidden = true }
@@ -684,11 +674,6 @@ final class HomeReview: XCTestCase {
             XCTAssertEqual(model.book?.name, "个人生活")
             try await self.record("95-首本建成进入首页", window, model)
         }
-    }
-
-    @MainActor private static func unexpectedRoute() -> EmptyView {
-        XCTFail("首页验收意外进入了其他页面")
-        return EmptyView()
     }
 
     @MainActor private static func find(_ id: String, in view: UIView) -> UIView? {

@@ -1,11 +1,11 @@
 # LedgerCore · iOS 26+
 
-本地 Swift 包，供后续原生 iOS 应用目标引用。依赖系统 Foundation、WebKit、SQLite3、Security、CryptoKit、ImageIO、UniformTypeIdentifiers。旧版账号同步、Worker、D1、KV、R2 和 WebDAV 不需要任何部署或数据变更。迁移过程不调用网络同步或备份。
+本地 Swift 包，由原生应用通过 LedgerUI 引入。依赖系统 Foundation、WebKit、SQLite3、Security、CryptoKit、ImageIO、UniformTypeIdentifiers。旧版账号同步、Worker、D1、KV、R2 和 WebDAV 不需要任何部署或数据变更。迁移过程不调用网络同步或备份。
 
 ## 当前边界
 
-- 应用应为所有场景共享一个 `LedgerDatabase`。已实现旧数据升级、原生记账和账号数据传输。新用户建账、首次引导及原应用启动接管尚未完成。
-- `stageLegacyUpgrade()` 只使用默认 WebKit 数据存储和原应用的 `capacitor://localhost/`，以自定义来源加载本地空文档。固定脚本在独立的 WKContentWorld 中只读存量数据。没有网页界面或旧前端依赖。脚本须跟随 Swift 包资源打包。
+- 原生应用通过 `LedgerLaunch` 共享一个 `LedgerDatabase`。`inspectInstallation()` 优先打开已激活的数据集，未激活时才检查旧来源。
+- 启动检查与 `stageLegacyUpgrade()` 只使用默认 WebKit 数据存储和原应用的 `capacitor://localhost/`，以自定义来源加载本地空文档。固定脚本在独立的 WKContentWorld 中只读存量数据。没有网页界面或旧前端依赖。脚本须跟随 Swift 包资源打包。
 - 识别 FinanceDB_v9 及历史库、ledger_app_v1 和设备偏好。优先现有主库，多库不拼接。发现待清理、来源不明确、未知表或无法读取时停止。未读取到旧库不等于新装，禁止自动建立空库覆盖。
 - 每页最多 64 条，每块图片最多 192 KiB。中断后重新读取并复核已保存的前缀，复用一致的块。第二遍按记录、字节及表计数核对。报告不包含私人账目。attachmentBytes 按原存储区计数，同一图片可能在缓存与待传队列各有一份。remoteOnlyAttachments 只统计没有本地原图的引用，未请求云端核实。
 - 界面确认对账前保持只读。仅用同一实例刚生成的报告调用 `activate(_:)`。切换失败不打开半成品。源发生变化时，先查清原因，必要时只丢弃未激活的本机暂存，再重新读取。激活后不重复导入。迁移本身不删除原始 WebKit 数据，不发起同步。
@@ -124,7 +124,7 @@
 
 ## P01 首启与 P02 账号及 JSON 恢复
 
-- `prepareConfirmedNewInstallation()` 只供正式入口明确确认新装后调用。它拒绝已有活动库、暂存库或记录的情况。旧版缺失、来源不明、读取失败都不能据此判定新装。激活已核验的旧库时，如有有效账本，仅修正原生副本中残留的首启标志。
+- `confirmNewInstallation(_:)` 使用本次检查签发的一次性标识，用户明确确认新装后再读一次旧来源。两次均确认 IndexedDB 和本地存储完全为空时才调用内部的 `prepareConfirmedNewInstallation()`。它拒绝已有活动库、暂存库或记录的情况。不能仅凭旧库缺失、来源不明或读取失败判定新装。激活已核验的旧库时，如有有效账本，仅修正原生副本中残留的首启标志。
 - 首本创建、账号接管和备份导入都核对当前数据集、访客身份、首启标记、空业务表和空同步队列。首本、默认分类、操作历史、待同步记录、当前账本和完成标记同事务写入。重复提交或过时的异步响应不能覆盖新数据集。
 - `signInForSetup` 复用现有登录及注册接口。完整拉取通过后才合并。已有账本时不再建本。没有可用账本且没有孤立流水时才创建默认账本。账号会话、合并结果、对账和首启完成一同提交。失败后不推送本机数据。注册可能已成功，重试应改用登录。
 - `prepareFirstRunBackup` 在内存中核对文件，不保留登录会话。确认后直接使用已检查的内容。仅在明确选择时恢复 WebDAV 地址、用户名和密码或 AI 密钥。保留本机搜索历史和调试选择，不继承备份中的云端版本、自动备份开关及 AI 数据授权。
@@ -139,6 +139,6 @@ node ios/LedgerCore/Verification/reader.test.cjs
 python3 ios/LedgerCore/Verification/check_storage.py
 ```
 
-Node 使用已有 fake-indexeddb 执行 6 项检查，含会话、摘要、查询依据和设备偏好的读取。Python 执行 8 项检查，使用内存 SQLite 核对约束、会话删除范围及回滚，并按旧版源码对照接口字段。它们均不能验证 Swift 类型、WebKit 真机行为或实际服务端数据。
+Node 使用已有 fake-indexeddb 执行 7 项检查，含全空来源和残留数据区分、会话、摘要、查询依据和设备偏好的读取。Python 执行 8 项检查，使用内存 SQLite 核对约束、会话删除范围及回滚，并按旧版源码对照接口字段。它们均不能验证 Swift 类型、WebKit 真机行为或实际服务端数据。
 
 已编写 Swift Testing 用例，留待获准后在 Xcode 26 的 iOS 目标中运行。当前未编译、未签名、未执行 iOS 测试。后续先用合成账本和相同侧载身份验证升级，确认实际签后标识、团队、应用前缀、钥匙串组及容器连续。分别验证旧图待传、锁屏、空间不足、中断、重启、换号、退出清理、合计和分配结果，再考虑实际数据。不可先卸载旧版，或在唯一真实安装上进行覆盖实验。
