@@ -75,6 +75,7 @@ public struct LedgerSyncStatus: Sendable {
     private(set) var assistantMounted = false
     private(set) var saving = false
     private(set) var undoRows: [Fields] = []
+    private var undoWasBatch = false
     private(set) var undoToken: UUID?
     private(set) var jumpID: String?
     var jumpToken = UUID()
@@ -391,16 +392,18 @@ public struct LedgerSyncStatus: Sendable {
         undoRows = []
     }
 
-    func update(_ originals: [Fields], changes: Fields) async -> Bool {
+    func update(_ originals: [Fields], changes: Fields, batch: Bool = false) async -> Bool {
         guard !saving, !originals.isEmpty, !changes.isEmpty else { return false }
         saving = true
         defer { saving = false }
         do {
+            let restoringBatch = changes["isDeleted"] == .bool(false) && undoWasBatch && originals == undoRows
             let updated = try await database.updateExistingTransactions(
-                originals, changes: changes, at: Date.now.ms)
+                originals, changes: changes, at: Date.now.ms, batch: batch || restoringBatch)
             switch changes["isDeleted"] {
             case .bool(true):
                 undoRows = updated
+                undoWasBatch = batch || updated.count > 1
                 undoToken = UUID()
                 play(.delete, haptic: .light)
             case .bool(false):

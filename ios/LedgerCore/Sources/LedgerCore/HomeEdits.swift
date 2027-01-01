@@ -28,7 +28,9 @@ extension LedgerDatabase {
 
     /// Recheck the exact rows shown when the user confirmed a batch or tapped undo.
     /// The actor cannot yield between checking, applying the batch and reading its revisions.
-    public func updateExistingTransactions(_ originals: [Fields], changes: Fields, at time: Int64) throws
+    public func updateExistingTransactions(
+        _ originals: [Fields], changes: Fields, at time: Int64, batch: Bool = false
+    ) throws
         -> [Fields]
     {
         let dataset = try activeID()
@@ -41,16 +43,20 @@ extension LedgerDatabase {
             }
             return CloudFormat.local(row.value, table: .transactions)
         }
-        var ids = Set<String>()
-        let edits = try originals.map { row -> LocalEdit in
-            let id = try row.required("id")
-            guard ids.insert(id).inserted, try current(id) == row else { throw LedgerFailure.sourceChanged }
-            if row.deleted {
-                guard changes == ["isDeleted": .bool(false)] else { throw LedgerFailure.invalidRecord }
+        return try storage.transaction {
+            var ids = Set<String>()
+            let edits = try originals.map { row -> LocalEdit in
+                let id = try row.required("id")
+                guard ids.insert(id).inserted, try current(id) == row else { throw LedgerFailure.sourceChanged }
+                if row.deleted {
+                    guard changes == ["isDeleted": .bool(false)] else { throw LedgerFailure.invalidRecord }
+                }
+                return LocalEdit(.transactions, id: id, changes: changes)
             }
-            return LocalEdit(.transactions, id: id, changes: changes)
+            let grouped = batch || edits.count > 1
+            try writeValidated(edits, dataset: dataset, time: time, logOperations: !grouped)
+            if grouped { try recordBatch(originals, changes: changes, at: time, dataset: dataset) }
+            return try edits.map { try current($0.id) }
         }
-        try apply(edits, at: time)
-        return try edits.map { try current($0.id) }
     }
 }

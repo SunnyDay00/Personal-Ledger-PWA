@@ -85,11 +85,12 @@ extension LedgerDatabase {
     }
 
     private func persist(
-        _ edit: LocalEdit, dataset: String, now: Int64, logOperation: Bool = true, logDetails: String? = nil
+        _ edit: LocalEdit, dataset: String, now: Int64, logOperation: Bool = true
     ) throws {
         guard let kind = edit.table.entity, !edit.id.isEmpty, now > 0 else { throw LedgerFailure.invalidRecord }
         let previous = try storage.records(dataset, edit.table, id: edit.id).first?.value ?? [:]
-        var value = CloudFormat.local(previous, table: edit.table)
+        let oldValue = CloudFormat.local(previous, table: edit.table)
+        var value = oldValue
         let queueID = kind + ":" + edit.id
         let waiting = try storage.records(dataset, .syncQueue, id: queueID).first?.value
         let stamp = edit.table == .settings ? value["value"]?.object?["settingsUpdatedAt"]?.millis : value.updated
@@ -124,19 +125,9 @@ extension LedgerDatabase {
             "operation": .string(value.deleted ? "delete" : "upsert"),
         ]
         try storage.save(dataset, .syncQueue, SourceRecord(id: queueID, value: task))
-        guard logOperation else { return }
-        let logID = UUID().uuidString
-        var log: Fields = [
-            "id": .string(logID), "timestamp": .number(Decimal(now)), "targetId": .string(edit.id),
-            "type": .string(value.deleted ? "delete" : (previous.isEmpty ? "add" : "edit")),
-        ]
-        log["ledgerId"] = value["ledgerId"] ?? .string(edit.table == .ledgers ? edit.id : "System")
-        if let logDetails { log["details"] = .string(logDetails) }
-        if edit.table == .ledgers, let name = value["name"]?.string {
-            let prefix = value.deleted ? "删除账本：" : (previous.isEmpty ? "Created ledger: " : "编辑账本：")
-            log["details"] = .string(prefix + name)
+        if logOperation {
+            try recordEdit(edit, old: oldValue, new: value, at: now, dataset: dataset)
         }
-        try storage.save(dataset, .operationLogs, SourceRecord(id: logID, value: log))
     }
 
     /// Caller supplies device time for deterministic foreground and resume runs.
@@ -173,8 +164,6 @@ extension LedgerDatabase {
                     item.schedule, ruleID: item.id, anchor: max(item.createdAt, item.lastRunAt), now: now,
                     zone: zone)
                 guard let last = due.last else { continue }
-                let label = item.type == "income" ? "收入" : "支出"
-                let details = "Add \(label) \(NSDecimalNumber(decimal: item.amount).stringValue)"
                 for entry in due {
                     try Task.checkCancellation()
                     // Includes tombstones. A user's deletion wins over catch-up.
@@ -186,7 +175,7 @@ extension LedgerDatabase {
                         "attachments": .array([]), "isDeleted": .bool(false),
                     ]
                     let edit = LocalEdit(.transactions, id: entry.id, changes: changes)
-                    try persist(edit, dataset: dataset, now: now, logDetails: details)
+                    try persist(edit, dataset: dataset, now: now)
                     added.append(edit)
                     if settings["categoryNotes"] == nil || settings["categoryNotes"]?.object != nil {
                         let previous = notes[item.categoryID]?.array ?? []

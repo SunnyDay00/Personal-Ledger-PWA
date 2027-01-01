@@ -108,7 +108,9 @@ class AutomaticRecords(unittest.TestCase):
         self.assertLess(ops.index("try persist(edit"), ops.index('rule["lastRunAt"] ='))
         self.assertIn('LocalEdit(.settings, id: "main"', ops)
         self.assertIn('changes["categoryNotes"]', ops)
-        self.assertIn("logDetails: details", ops)
+        self.assertIn("try persist(edit, dataset: dataset, now: now)", ops)
+        self.assertIn("try recordEdit(edit,", (core / "Operations.swift").read_text())
+        self.assertIn(r'Add \(label) \(amount)', (core / "OperationHistory.swift").read_text())
         self.assertIn("getTransactionTypeLabel(ledger, saved.type)", original)
 
     def test_month_end_and_limit(self):

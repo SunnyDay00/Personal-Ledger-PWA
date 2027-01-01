@@ -56,7 +56,7 @@ struct HomeBatchView: View {
             let verb = item.deleting ? "删除" : "更新"
             let confirm: () -> Void = {
                 Task { @MainActor in
-                    if await model.update(item.originals, changes: item.changes) {
+                    if await model.update(item.originals, changes: item.changes, batch: true) {
                         editing = false
                         selection = HomeSelection()
                     }

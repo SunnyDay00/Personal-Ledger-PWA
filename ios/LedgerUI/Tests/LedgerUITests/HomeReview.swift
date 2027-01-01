@@ -12,7 +12,7 @@ import XCTest
     let tables: [String: [SourceRecord]]
     let icon: Data
 
-    init(assistant: Bool = false, pendingIcon: Bool = false) throws {
+    init(assistant: Bool = false, pendingIcon: Bool = false, operations: [SourceRecord] = []) throws {
         let records = try XCTUnwrap(Bundle.module.url(forResource: "HomeReview", withExtension: "json"))
         let image = try XCTUnwrap(Bundle.module.url(forResource: "ReviewImage", withExtension: "png"))
         icon = try Data(contentsOf: image)
@@ -28,6 +28,7 @@ import XCTest
                 id: "review-icon", value: ["key": .string("review-icon")],
                 bytes: icon.count, mime: "image/png")
         ]
+        if !operations.isEmpty { converted["operationLogs"] = operations }
         if pendingIcon {
             converted["pending_uploads"] = [
                 SourceRecord(
@@ -346,6 +347,11 @@ final class HomeReview: XCTestCase {
         try await recordCategories(window, model)
         try await recordAutoRecords(window, model)
         try await recordImageCache(window, model)
+        model.settingsDestination = .history
+        let history = try await model.preferences.operationHistory()
+        XCTAssertTrue(history.isEmpty)
+        try await recordEmptyHistory(window, model)
+        model.settingsDestination = nil
     }
 
     @MainActor private func recordCategories(_ window: UIWindow, _ model: LedgerHomeModel) async throws {
@@ -454,6 +460,35 @@ final class HomeReview: XCTestCase {
         try await record("59-清空后的图片缓存", window, model)
         model.settingsDestination = nil
         XCTAssertNil(model.preferences.imageCache)
+    }
+
+    @MainActor private func recordEmptyHistory(_ window: UIWindow, _ model: LedgerHomeModel) async throws {
+        try await record("60-操作历史空状态", window, model)
+    }
+
+    @MainActor func testOperationHistoryOnDevice() async throws {
+        guard
+            let scene = UIApplication.shared.connectedScenes.compactMap({ $0 as? UIWindowScene })
+                .first(where: { $0.activationState == .foregroundActive })
+        else { throw XCTSkip("需要前台 iOS 26 测试宿主") }
+        let folder = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let model = try await HomeReviewSource(operations: reviewOperations()).makeModel(directory: folder)
+        model.syncStatus.online = false
+        model.select(.settings)
+        model.settingsDestination = .history
+        let window = UIWindow(windowScene: scene)
+        window.rootViewController = UIHostingController(
+            rootView: LedgerShell(
+                model: model, page: { _ in Self.unexpectedRoute() }, overlay: { _ in Self.unexpectedRoute() }))
+        window.isHidden = false
+        defer { window.isHidden = true }
+        window.overrideUserInterfaceStyle = .light
+        try await record("61-操作历史六类记录和兼容项", window, model)
+        window.overrideUserInterfaceStyle = .dark
+        try await record("62-操作历史深色", window, model)
+        let history = try await model.preferences.operationHistory()
+        XCTAssertEqual(history.map(\.type), ["add", "edit", "delete", "restore", "import", "export", "legacy"])
     }
 
     @MainActor private static func unexpectedRoute() -> EmptyView {

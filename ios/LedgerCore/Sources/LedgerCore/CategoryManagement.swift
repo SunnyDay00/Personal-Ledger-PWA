@@ -206,12 +206,8 @@ extension LedgerDatabase {
         func name(_ key: String) -> String { items.first { $0.text("id") == key }?.text("name") ?? key }
         func kind(_ type: String) -> String { type == "trade" ? "类目" : (type == "income" ? "收入" : "支出") }
         func log(_ type: String, _ target: String, _ details: String) throws {
-            let key = UUID().uuidString
-            let data: Fields = [
-                "id": .string(key), "ledgerId": .string(catalog.id), "timestamp": .number(Decimal(time)),
-                "type": .string(type), "targetId": .string(target), "details": .string(details),
-            ]
-            try storage.save(dataset, .operationLogs, SourceRecord(id: key, value: data))
+            try recordOperation(
+                type, ledger: catalog.id, target: target, details: details, at: time, dataset: dataset)
         }
         switch action {
         case .move(let source, _, _):

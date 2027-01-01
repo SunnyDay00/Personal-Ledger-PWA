@@ -7,7 +7,7 @@ struct SettingsView: View {
     let safe: EdgeInsets
     private var subpage: SettingsDestination? {
         switch state.destination {
-        case .security, .ai, .ledgers, .categories, .autoRecords, .storage: state.destination
+        case .security, .ai, .ledgers, .categories, .autoRecords, .storage, .history: state.destination
         default: nil
         }
     }
@@ -19,6 +19,7 @@ struct SettingsView: View {
         case .categories: "分类管理"
         case .autoRecords: "自动记录"
         case .storage: "存储空间"
+        case .history: "操作历史"
         default: "设置"
         }
     }
@@ -39,7 +40,11 @@ struct SettingsView: View {
                     .id(model.currentLedgerID)
             } else {
                 ScrollView {
-                    if subpage == .storage, let page = state.imageCache {
+                    if subpage == .history {
+                        OperationHistoryView(state: state, generation: model.input?.generation)
+                            .padding(.horizontal, 16).padding(.top, safe.top + 72 + 16)
+                            .padding(.bottom, safe.bottom + 96 + 32)
+                    } else if subpage == .storage, let page = state.imageCache {
                         ImageCacheView(state: page)
                             .padding(.horizontal, 16).padding(.top, safe.top + 72 + 16)
                             .padding(.bottom, safe.bottom + 96)

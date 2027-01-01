@@ -175,6 +175,13 @@ struct BackupSchedule {
         } catch { home?.errorMessage = "无法读取本机配置" }
     }
     func logs() async throws -> [Fields] { try await database.syncLogs() }
+    func operationHistory() async throws -> [LedgerOperation] {
+        guard destination == .history else { throw CancellationError() }
+        let current = generation
+        let items = try await database.operationHistory()
+        guard current == generation else { throw CancellationError() }
+        return items
+    }
 
     func update(_ changes: Fields) {
         let previous = writing

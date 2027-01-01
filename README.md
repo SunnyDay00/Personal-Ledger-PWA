@@ -22,6 +22,8 @@
 
 [图片缓存](ios/LedgerUI/Sources/LedgerUI/Settings/ImageCacheView.swift) 保留“设置 → 管理 → 图片缓存”入口、“存储空间”标题、已缓存张数与容量、五档上限和清空确认。默认 200 MB。启动约 10 秒后按最久未查看的顺序清理超额缓存。修改上限不立即删图。[本机清理](ios/LedgerCore/Sources/LedgerCore/ImageCache.swift) 保留待上传原图和流水引用。无有效图片下载会话时，仍被流水引用且没有同尺寸待上传副本的图片也会保留。
 
+[操作历史](ios/LedgerUI/Sources/LedgerUI/Settings/OperationHistoryView.swift) 读取本机所有账本的历史，按时间倒序显示新增、编辑、删除、撤回、导入和导出。保留未知类型和旧记录的目标标识。每次批量修改、删除或撤回各记一条。操作历史与同步日志分开，沿用原版 CSV 导入逐笔新增和导出不另记历史的行为。
+
 [AI 数据助手](ios/LedgerUI/Sources/LedgerUI/Assistant) 沿用底栏第二个位置的长按菜单。支持历史抽屉、对话管理、推荐问题、离线查看、停止、重试、复制与查询依据。切到其他底栏页面后保留会话和进行中的问答。未配置时沿原路径转到设置标签，再从管理分组打开 AI 助手。
 
 [AI 助手设置](ios/LedgerUI/Sources/LedgerUI/Settings/AssistantSettingsView.swift) 已接通 DeepSeek V4 Flash 和 Pro、密钥显隐、模型可用性测试、知情同意、保存、删除及七段使用说明。切换模型即时保存，输入中的新密钥需单独确认保存。删除会清空本机两份配置中的密钥和同意时间，保留对话。沿用原账号和 WebDAV 的配置格式。客户端比较 AI 配置更新时间，防止较旧的备份带回已删除的密钥。
@@ -32,7 +34,9 @@
 
 [账号同步](ios/LedgerCore/Sources/LedgerCore/AccountSync.swift) 沿用原账号接口、字段白名单、图片键与增量回执。首次全量读取失败时停止接管，防止误向已有账号上传全量本机数据。[WebDAV 备份与恢复](ios/LedgerCore/Sources/LedgerCore/Backup.swift) 都会先读取、合并，再写回变化的文件。沿用旧版文件与配置范围，备份可含 WebDAV 密码和 AI 密钥。新代码尚未接管旧应用，也未用真实服务器验证。
 
-[首页、录入、统计、账本、助手和设置验收代码](ios/LedgerUI/Tests/LedgerUITests/HomeReview.swift) 用合成数据加载正式 SwiftUI 视图，预留五十九个 iOS 验收场景。目前仅完成源码和离线检查，尚未编译、运行或确认视觉效果。
+[首页、录入、统计、账本、助手和设置验收代码](ios/LedgerUI/Tests/LedgerUITests/HomeReview.swift) 用合成数据加载正式 SwiftUI 视图，预留六十二个 iOS 验收场景。目前仅完成源码和离线检查，尚未编译、运行或确认视觉效果。
+
+**S10 后的开发顺序**　剩余设置页面为 S11 个性化、S12 快捷方式、S13 其他与重置。还需接入 P01 首启欢迎和首本创建、P02 账号与数据恢复，最后将 Swift 包接入正式应用，包括升级迁移、快捷操作及 `personalledger://add` 的冷启动和运行中唤起。后续单独验收构建和原生页面、同签覆盖与数据一致性，最后才可交付 IPA。
 
 本分支不调整已部署的 Worker、服务端表结构、对象键名或备份格式。原版源码及以下说明保留作历史行为和协议的核对依据。重签安装可能改变应用标识，请保留旧安装和本机数据，避免卸载、退出账号或清空数据。
 

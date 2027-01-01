@@ -100,7 +100,7 @@ public struct LedgerShell<Page: View, Overlay: View>: View {
         case .settings:
             if let target = model.settingsDestination, target != .security, target != .defaultLedger,
                 target != .ai, target != .ledgers, target != .categories, target != .autoRecords,
-                target != .storage
+                target != .storage, target != .history
             {
                 page(.settings)
             } else {
