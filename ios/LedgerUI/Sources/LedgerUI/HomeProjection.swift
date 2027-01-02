@@ -9,7 +9,7 @@ enum AmountOrder: CaseIterable {
     var icon: String { self == .off ? "Coins" : (self == .largest ? "ArrowDownCircle" : "ArrowUpCircle") }
 }
 
-struct HomeQuery {
+struct HomeQuery: Equatable, Sendable {
     var date: Date = .now
     var period: Period = .month
     var type: LedgerEntryType?
@@ -58,7 +58,7 @@ struct HomeBudget {
     }
 }
 
-struct HomeProjection {
+struct HomeProjection: Sendable {
     let title: String
     let interval: Range<Int64>
     let periodRows: [Fields]

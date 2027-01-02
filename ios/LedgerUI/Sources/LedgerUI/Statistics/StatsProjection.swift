@@ -29,7 +29,7 @@ struct StatsTarget: Equatable {
     let type: LedgerEntryType
 }
 
-struct StatsSelection {
+struct StatsSelection: Equatable {
     var chart: StatsChart = .pie
     var type: LedgerEntryType = .expense
     var grouping: StatsGrouping = .category
@@ -71,7 +71,7 @@ struct StatsPeak {
 
 /// One snapshot for the full reporting period. List sorting, filters and the home
 /// budget do not affect any of these calculations. All calculations use CNY.
-struct StatsProjection {
+struct StatsProjection: Sendable {
     static let ungroupedID = "__ungrouped__"
     let title: String
     let period: Period

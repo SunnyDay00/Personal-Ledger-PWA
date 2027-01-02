@@ -17,7 +17,7 @@ struct StatisticsView: View {
             ZStack(alignment: .topLeading) {
                 ZStack(alignment: .topLeading) {
                     ScrollView {
-                        VStack(spacing: 0) {
+                        LazyVStack(spacing: 0) {
                             LedgerPeriodPicker(model: model, title: report.title, feedback: false)
                                 .padding(.bottom, 16)
                             LedgerSummaryCards(

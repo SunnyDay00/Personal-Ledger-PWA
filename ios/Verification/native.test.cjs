@@ -230,6 +230,19 @@ test("Native navigation owns the subpages and tab transitions leave the glass ba
     assert.match(ui("OriginalStyle"), /scene == \.active && !reduced/);
 });
 
+test("Switching tabs reuses the prepared pages and avoids synchronous audio work", () => {
+    const model = ui("LedgerHomeModel");
+    const select = model.split("public func select(")[1].split("func selectAssistant")[0];
+    assert.doesNotMatch(select, /changeQuery\(|HomeProjection\(|StatsProjection\(|LedgerCardData\.list\(|\.refresh\(/);
+    assert.match(select, /guard next != tab else/);
+    assert.match(select, /pages\?\.returnHome\(\)/);
+    const shell = ui("LedgerShell");
+    assert.doesNotMatch(shell, /StatsProjection\(|LedgerCardData\.list\(/);
+    assert.match(shell, /model\.ledgerCards/);
+    assert.match(ui("HomeFeedback"), /await audio\.play\(sound\)/);
+    assert.match(ui("NativeBottomBar"), /layer\.shadowPath/);
+});
+
 test("Only the iOS app and its review scheme are built on the native branch", () => {
     const workflow = name => read("../.github/workflows/" + name + ".yml");
     const native = workflow("native-ledger");

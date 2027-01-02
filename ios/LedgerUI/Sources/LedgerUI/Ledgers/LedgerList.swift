@@ -32,7 +32,7 @@ struct LedgerTotals: Equatable {
 
 /// The management tab shows lifetime totals for every ledger. A trade ledger's
 /// balance is proceeds minus purchases, independent of the home profit figure.
-struct LedgerCardData: Identifiable {
+struct LedgerCardData: Identifiable, Sendable {
     let ledger: Fields
     let totals: LedgerTotals
     let money: LedgerMoney

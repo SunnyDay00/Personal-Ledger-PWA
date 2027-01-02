@@ -140,6 +140,80 @@ final class HomeReview: XCTestCase {
         #endif
     }
 
+    @MainActor func testRapidTabTapsReuseLargeLedger() async throws {
+        let scene = try await Self.frontScene()
+        let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        let source = try HomeReviewSource()
+        let db = try LedgerDatabase(directory: directory, testKey: SymmetricKey(size: .bits256))
+        var tables = source.tables
+        var rows = try XCTUnwrap(tables["transactions"])
+        for index in 0..<5000 {
+            let id = "synthetic-\(index)"
+            let date = Int64(1_791_691_200_000) - Int64(index) * 60_000
+            let fields: Fields = [
+                "id": .string(id), "ledgerId": .string("life"), "categoryId": .string("food"),
+                "type": .string("expense"), "date": .number(Decimal(date)), "amount": .number(1),
+            ]
+            rows.append(SourceRecord(id: id, value: fields))
+        }
+        tables["transactions"] = rows
+        try await db.loadReview(tables, icon: source.icon)
+        let model = LedgerHomeModel(database: db)
+        model.syncStatus.online = false
+        await model.refresh()
+        model.setPeriod(.month, date: Date(ms: 1_791_691_200_000))
+        let initial = try XCTUnwrap(model.pages?.current)
+        XCTAssertEqual(initial.report.expense, 5030)
+        let book = try XCTUnwrap(model.book)
+        let input = try XCTUnwrap(model.input)
+        let clock = ContinuousClock()
+        // Measure only the former synchronous computations. No frame-rate
+        // assertion on a shared runner; reuse is checked by identity below.
+        let start = clock.now
+        let timeline = try HomeProjection(book: book, query: model.query)
+        let report = StatsProjection(book: book, timeline: timeline, period: model.period)
+        let cards = LedgerCardData.list(input)
+        let recalculation = start.duration(to: clock.now)
+        XCTAssertEqual(initial.report.count, report.count)
+        XCTAssertEqual(model.ledgerCards.map(\.totals), cards.map(\.totals))
+
+        let window = UIWindow(windowScene: scene)
+        let previous = scene.keyWindow
+        window.rootViewController = UIHostingController(
+            rootView: LedgerShell(model: model, publishShortcuts: false))
+        window.makeKeyAndVisible()
+        defer {
+            window.isHidden = true
+            previous?.makeKey()
+        }
+        try await settle(window)
+        let tabs: [LedgerTab] = [.stats, .ledgers, .settings, .home]
+        let buttons = try tabs.map { tab in
+            try XCTUnwrap(Self.find("native-bottom-bar-\(tab.rawValue)", in: window) as? UIButton)
+        }
+        let lens = try XCTUnwrap(Self.find("native-bottom-bar-lens", in: window))
+        var longest = Duration.zero
+        for index in 0..<12 {
+            let item = index % tabs.count
+            let button = buttons[item]
+            let before = clock.now
+            button.sendActions(for: .touchUpInside)
+            longest = max(longest, before.duration(to: clock.now))
+            XCTAssertTrue(button.isSelected)
+            XCTAssertEqual(model.tab, tabs[item])
+            XCTAssertTrue(model.pages?.current === initial)
+            XCTAssertEqual(
+                lens.convert(lens.bounds, to: window).midX,
+                button.convert(button.bounds, to: window).midX, accuracy: 1)
+            try await Task.sleep(for: .milliseconds(75))
+        }
+        try await settle(window)
+        XCTAssertEqual(model.tab, .home)
+        XCTAssertTrue(Self.find("native-bottom-bar-lens", in: window) === lens)
+        XCTAssertNil(model.errorMessage)
+        print("TabTiming synthetic=5000 recompute=\(recalculation) maxHandler=\(longest)")
+    }
+
     @MainActor func testHomeAndOverlaysOnDevice() async throws {
         let scene = try await Self.frontScene()
         let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)

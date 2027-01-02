@@ -5,12 +5,12 @@ import UIKit
 
 @MainActor final class HomeFeedback {
     enum Haptic { case light, medium, heavy, success }
-    enum Sound { case click, tick, delete, undo, success }
+    enum Sound: Sendable { case click, tick, delete, undo, success }
 
     // Reuse generators across a burst of keypad input or a tab scrub.
     private static var impacts: [UIImpactFeedbackGenerator.FeedbackStyle: UIImpactFeedbackGenerator] = [:]
     private static let completion = UINotificationFeedbackGenerator()
-    private var players: [Sound: AVAudioPlayer] = [:]
+    private let audio = AudioEffects()
 
     static func vibrate(_ haptic: Haptic, settings: Fields) {
         let appearance = LedgerAppearance(settings)
@@ -33,6 +33,17 @@ import UIKit
     func play(_ sound: Sound, haptic: Haptic?, settings: Fields) {
         if let haptic { Self.vibrate(haptic, settings: settings) }
         guard settings["enableSound"]?.flag != false else { return }
+        Task { [audio] in await audio.play(sound) }
+    }
+}
+
+// Player creation, PCM generation and the audio session's first activation
+// must never sit between a UIKit touch and the next display frame.
+private actor AudioEffects {
+    typealias Sound = HomeFeedback.Sound
+    private var players: [Sound: AVAudioPlayer] = [:]
+
+    func play(_ sound: Sound) {
         if players[sound] == nil { players[sound] = try? AVAudioPlayer(data: waveform(sound)) }
         players[sound]?.currentTime = 0
         players[sound]?.play()

@@ -108,7 +108,7 @@ class LedgerChecks(unittest.TestCase):
         self.assertLess(create.index("try writeValidated"), create.index("try remember(.ledger(id))"))
         self.assertIn("await preceding?.value", model)
         self.assertIn("newlyCreatedID ?? book?.id", model)
-        self.assertIn("if next != .ledgers { ledgerDraft = LedgerDraft() }", model)
+        self.assertIn("if tab == .ledgers, ledgerDraft != LedgerDraft() { ledgerDraft = LedgerDraft() }", model)
 
     def test_deletion_scope_and_protection(self):
         old = context.split("persistQueued('ledger delete'")[1].split("case 'ADD_CATEGORY'")[0]

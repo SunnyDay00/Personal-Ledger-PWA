@@ -58,7 +58,8 @@ public struct LedgerSyncStatus: Sendable {
         homeMenu = []
         input = nil
         book = nil
-        timeline = nil
+        pages = nil
+        ledgerCards = []
         history = []
         budget = LedgerBudget(nil)
         syncStatus.error = nil
@@ -78,7 +79,9 @@ public struct LedgerSyncStatus: Sendable {
 
     private(set) var onboarding: OnboardingModel?
     private(set) var book: HomeBook?
-    private(set) var timeline: HomeProjection?
+    private(set) var pages: LedgerPages?
+    private(set) var ledgerCards: [LedgerCardData] = []
+    var timeline: HomeProjection? { pages?.current.timeline }
     private(set) var query = HomeQuery()
     var stats = StatsSelection()
     var ledgerDraft = LedgerDraft()
@@ -223,22 +226,28 @@ public struct LedgerSyncStatus: Sendable {
                 await navigationWrite?.value
                 next = try await database.homeInput()
                 guard current == revision else { return }
-                if budgetVersion == budgetSerial && historyVersion == historySerial { break }
+                // Preserve the order of existing ledgers when appending new books.
+                if let previous = input?.books {
+                    let order = Dictionary(
+                        uniqueKeysWithValues: previous.enumerated().map { ($0.element.recordID, $0.offset) })
+                    next.books.sort { (order[$0.recordID] ?? Int.max) < (order[$1.recordID] ?? Int.max) }
+                }
+                let request = displayRequest
+                let prepared = try await request.load(next)
+                guard current == revision else { return }
+                // A book, period, or budget can change while the worker runs.
+                guard budgetVersion == budgetSerial, historyVersion == historySerial,
+                    request == displayRequest
+                else { continue }
+                ledgerCards = prepared.cards
+                if let selected = prepared.selected {
+                    install(selected)
+                } else {
+                    book = nil
+                    pages = nil
+                }
+                break
             } while true
-            // During a session the original reducer appends new ledgers. After a
-            // cold launch the initial order is the source database's primary-key order.
-            if let previous = input?.books {
-                let order = Dictionary(
-                    uniqueKeysWithValues: previous.enumerated().map { ($0.element.recordID, $0.offset) })
-                next.books.sort { (order[$0.recordID] ?? Int.max) < (order[$1.recordID] ?? Int.max) }
-            }
-            let target = next.books.first { $0.recordID == (newlyCreatedID ?? book?.id) } ?? next.selectedBook
-            if let target {
-                try install(target, in: next)
-            } else {
-                book = nil
-                timeline = nil
-            }
             if input == nil {
                 assistant = next.preferences["personal-ledger-stats-mode"] == "ai"
             }
@@ -261,6 +270,8 @@ public struct LedgerSyncStatus: Sendable {
                 pendingShortcut = nil
                 _ = openShortcut(request)
             }
+        } catch is CancellationError {
+            return
         } catch LedgerFailure.reauthenticationRequired {
             guard current == revision else { return }
             clearSession()
@@ -270,17 +281,18 @@ public struct LedgerSyncStatus: Sendable {
         }
     }
 
-    private func install(_ target: Fields, in data: HomeInput) throws {
-        let next = try HomeBook(target, in: data)
-        var request = query
-        if tab != .stats || assistant, let preferred = next.preferredPeriod, book?.preferredPeriod != preferred {
-            request.period = preferred
-        }
-        let projection = try HomeProjection(book: next, query: request)
+    private var displayRequest: LedgerDisplayRequest {
+        LedgerDisplayRequest(
+            ledgerID: newlyCreatedID ?? book?.id, query: query, preferred: book?.preferredPeriod,
+            followsBudget: tab != .stats || assistant)
+    }
+
+    private func install(_ selected: (HomeBook, LedgerPages)) {
+        let (next, prepared) = selected
         if book?.id != next.id { stats.detail = nil }
         book = next
-        query = request
-        timeline = projection
+        pages = prepared
+        query = prepared.current.query
     }
 
     func stepPeriod(_ step: Int) {
@@ -289,12 +301,17 @@ public struct LedgerSyncStatus: Sendable {
         play(.tick, haptic: .light)
     }
 
+    func refreshTimeZone() {
+        if pages?.current.zone != .current { changeQuery { _ in } }
+    }
+
     func changeQuery(_ change: (inout HomeQuery) -> Void) {
         guard let book else { return }
         var next = query
         change(&next)
+        guard next != query || pages?.current.zone != .current else { return }
         do {
-            timeline = try HomeProjection(book: book, query: next)
+            pages = try LedgerPages(book: book, query: next, previous: pages)
             query = next
         } catch { report(error) }
     }
@@ -431,7 +448,7 @@ public struct LedgerSyncStatus: Sendable {
     @discardableResult public func switchBook(_ id: String) -> Bool {
         guard let input, let target = input.books.first(where: { $0.recordID == id }) else { return false }
         do {
-            try install(target, in: input)
+            install(try displayRequest.prepare(target, in: input))
             remember(.ledger(id))
             return true
         } catch {
@@ -441,18 +458,18 @@ public struct LedgerSyncStatus: Sendable {
     }
 
     public func select(_ next: LedgerTab) {
-        if next != .settings { preferences.navigate(nil) }
-        if next != tab { play(.click, haptic: .light) }
-        if next != .ledgers { ledgerDraft = LedgerDraft() }
-        if next != .stats {
-            assistantKeyboardVisible = false
-            stats = StatsSelection()
+        guard next != tab else { return }
+        play(.click, haptic: .light)
+        if tab == .settings, preferences.destination != nil { preferences.navigate(nil) }
+        if tab == .ledgers, ledgerDraft != LedgerDraft() { ledgerDraft = LedgerDraft() }
+        if tab == .stats {
+            if assistantKeyboardVisible { assistantKeyboardVisible = false }
+            if stats != StatsSelection() { stats = StatsSelection() }
         }
-        if next == .stats && assistant { assistantMounted = true }
-        if next == .home && tab != .home {
-            changeQuery {
-                $0 = HomeQuery(date: $0.date, period: book?.preferredPeriod ?? $0.period)
-            }
+        if next == .stats && assistant && !assistantMounted { assistantMounted = true }
+        if next == .home, let prepared = pages, prepared.current !== prepared.home {
+            pages?.returnHome()
+            query = prepared.home.query
         }
         tab = next
     }
@@ -575,9 +592,13 @@ public struct LedgerSyncStatus: Sendable {
         input?.settings["budget"] = .object(value.fields)
         guard book?.trading == false else { return }
         book?.budget = value.enabled ? value.fields : nil
-        changeQuery { request in
-            if value.enabled && old != value.display { request.period = value.display }
-        }
+        var updated = query
+        if value.enabled && old != value.display { updated.period = value.display }
+        guard let book else { return }
+        do {
+            pages = try LedgerPages(book: book, query: updated)
+            query = updated
+        } catch { report(error) }
     }
 
     func rememberSearch(_ term: String?) {

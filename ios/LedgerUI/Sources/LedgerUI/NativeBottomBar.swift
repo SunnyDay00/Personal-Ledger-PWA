@@ -52,7 +52,7 @@ struct NativeBottomBar: UIViewRepresentable {
 }
 
 struct NativeBottomBarOptions {
-    let selectedTab: String
+    var selectedTab: String
     let statsMode: String
     let trading: Bool
     let themeMode: String
@@ -143,6 +143,7 @@ final class NativeBottomBarView: UIView, UIGestureRecognizerDelegate {
         glassView.contentView.addSubview(lens)
         pan.maximumNumberOfTouches = 1
         pan.cancelsTouchesInView = true
+        pan.delaysTouchesEnded = false
         pan.delegate = self
         pan.addTarget(self, action: #selector(trackPan(_:)))
         addGestureRecognizer(pan)
@@ -177,7 +178,7 @@ final class NativeBottomBarView: UIView, UIGestureRecognizerDelegate {
             button.accessibilityIdentifier = "native-bottom-bar-\(tab)"
             button.addAction(
                 UIAction { [weak self] _ in
-                    self?.onAction(["type": "tab", "tab": tab])
+                    self?.commit(tab)
                 }, for: .touchUpInside)
         }
         // UIKit owns gesture arbitration: a long press opens the menu without also switching tabs.
@@ -203,6 +204,7 @@ final class NativeBottomBarView: UIView, UIGestureRecognizerDelegate {
         if lastWidth != bounds.width || lastDirection != effectiveUserInterfaceLayoutDirection {
             lastWidth = bounds.width
             lastDirection = effectiveUserInterfaceLayoutDirection
+            layer.shadowPath = UIBezierPath(roundedRect: bounds, cornerRadius: bounds.height / 2).cgPath
             cancelTracking()
             settle(on: selected, animated: false)
         }
@@ -268,13 +270,20 @@ final class NativeBottomBarView: UIView, UIGestureRecognizerDelegate {
             guard tracking else { return }
             let choice = rail.target(point)
             finish(on: choice ?? selected)
-            if let choice, choice != selected {
-                onAction(["type": "tab", "tab": choice.rawValue])
-            }
+            if let choice { commit(choice.rawValue) }
         case .failed, .cancelled:
             cancelTracking()
         default: break
         }
+    }
+
+    // Start the lens in the same UIKit event as the tap or drop. The next
+    // SwiftUI update carries the same selection, so it won't restart the spring.
+    private func commit(_ tab: String) {
+        guard !tracking, var options = previousOptions, options.selectedTab != tab else { return }
+        options.selectedTab = tab
+        update(options)
+        onAction(["type": "tab", "tab": tab])
     }
 
     func cancelTracking() {

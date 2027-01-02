@@ -101,8 +101,11 @@ public struct LedgerShell: View {
             guard publishShortcuts, let menu else { return }
             UIApplication.shared.shortcutItems = menu.map { $0.item }
         }
+        .onReceive(NotificationCenter.default.publisher(for: .NSSystemTimeZoneDidChange)) { _ in
+            model.refreshTimeZone()
+        }
         .onChange(of: phase, initial: true) { _, next in model.preferences.active = next == .active }
-        .onChange(of: model.tab) { _, tab in if tab != .home { selection = HomeSelection() } }
+        .onChange(of: model.tab) { _, tab in if tab != .home && selection.active { selection = HomeSelection() } }
         .onChange(of: model.currentLedgerID) { _, _ in selection = HomeSelection() }
         .alert(
             model.errorMessage ?? "",
@@ -114,7 +117,9 @@ public struct LedgerShell: View {
         }
     }
 
-    private var pageTransition: AnyTransition {
+    // Avoid scaling two full scroll surfaces and their live materials together.
+    private var pageTransition: AnyTransition { reduceMotion ? .identity : .opacity }
+    private var entryTransition: AnyTransition {
         reduceMotion ? .identity : .opacity.combined(with: .scale(scale: 0.987))
     }
 
@@ -124,10 +129,10 @@ public struct LedgerShell: View {
             HomeView(model: model, selection: $selection, book: book, timeline: timeline, safe: safe)
                 .ignoresSafeArea(.container, edges: .vertical).transition(pageTransition)
         case .stats:
-            if !model.assistant {
+            if !model.assistant, let report = model.pages?.current.report {
                 StatisticsView(
                     model: model, book: book,
-                    report: StatsProjection(book: book, timeline: timeline, period: model.period), safe: safe
+                    report: report, safe: safe
                 )
                 .ignoresSafeArea(.container, edges: .vertical).transition(pageTransition)
             }
@@ -147,8 +152,8 @@ public struct LedgerShell: View {
     }
 
     @ViewBuilder private func ledgerManagement(safe: EdgeInsets) -> some View {
-        if let input = model.input {
-            LedgerManagementView(model: model, cards: LedgerCardData.list(input), safe: safe)
+        if model.input != nil {
+            LedgerManagementView(model: model, cards: model.ledgerCards, safe: safe)
                 .ignoresSafeArea(.container, edges: .vertical)
         }
     }
@@ -173,7 +178,7 @@ public struct LedgerShell: View {
                 original: request.original, clipboardImage: model.entryClipboard, prefill: model.entryPrefill
             )
             .id(request.original?.recordID ?? "new")
-            .transition(slideEntry ? .move(edge: .bottom) : pageTransition)
+            .transition(slideEntry ? .move(edge: .bottom) : entryTransition)
             .zIndex(model.tab == .settings ? 6 : 0)
         }
         if case .syncLog = model.overlay {

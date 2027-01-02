@@ -30,7 +30,8 @@ class Parity(unittest.TestCase):
         def between(src, start, end):
             src, start, end = map(compact, (src, start, end))
             return src[src.index(start):src.index(end, src.index(start))]
-        for start, end in [("let addSlot = UIView()", "required init?"),
+        for start, end in [("let addSlot = UIView()", "button.addAction("),
+                           ("statsButton.showsMenuAsPrimaryAction", "required init?"),
                            ("configureNavigationButton(homeButton", "private func configureNavigationButton")]:
             self.assertEqual(between(original, start, end), between(bar, start, end))
 
@@ -44,7 +45,10 @@ class Parity(unittest.TestCase):
         preview, release = tracking.split("case .ended:")
         self.assertNotIn('"type": "tab"', preview)
         self.assertNotIn('"type": "add"', tracking)
-        self.assertIn('"type": "tab"', release)
+        self.assertIn("if let choice { commit(choice.rawValue) }", release)
+        self.assertIn("self?.commit(tab)", bar)
+        commit = bar.split("private func commit(")[1].split("func cancelTracking()")[0]
+        self.assertLess(commit.index("update(options)"), commit.index('onAction(["type": "tab"'))
         self.assertIn("choice ?? selected", release)
 
     def test_bar_anchors(self):

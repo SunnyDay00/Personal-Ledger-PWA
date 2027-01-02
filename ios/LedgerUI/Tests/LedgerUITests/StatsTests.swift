@@ -205,3 +205,59 @@ private func snapshot(_ book: HomeBook, _ period: Period = .month, day: Int64 = 
     #expect(model.consumeJump() == "coffee")
     #expect(model.consumeJump() == nil)
 }
+
+@Test @MainActor func tabReturnReusesUnfilteredPageAndHonorsBudget() async throws {
+    let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+    let model = try await HomeReviewSource().makeModel(directory: directory)
+    let initial = try #require(model.pages?.current)
+    model.changeQuery {
+        $0.type = .income
+        $0.amount = .largest
+        $0.newest = false
+    }
+    #expect(model.pages?.home === initial)
+    #expect(model.pages?.current !== initial)
+    model.select(.stats)
+    #expect(model.pages?.current.report.expense == 30)
+    model.select(.home)
+    #expect(model.query == initial.query)
+    #expect(model.pages?.current === initial)
+    model.select(.stats)
+    model.setPeriod(.year, date: model.date)
+    let annual = try #require(model.pages?.current)
+    let preferred = try #require(model.pages?.home)
+    #expect(annual.report.period == .year)
+    #expect(preferred.report.period == .month)
+    model.select(.settings)
+    model.select(.home)
+    #expect(model.pages?.current === preferred)
+    model.changeBudget(.amount(.month, .expense, 99))
+    model.select(.ledgers)
+    model.select(.home)
+    #expect(model.timeline?.budget?.limit == 99)
+    await model.refresh()
+    #expect(model.timeline?.budget?.limit == 99)
+}
+
+@Test @MainActor func tabReportsRefreshAfterEditAndBookSwitch() async throws {
+    let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+    let model = try await HomeReviewSource().makeModel(directory: directory)
+    let initial = try #require(model.pages?.current)
+    let coffee = try #require(model.input?.rows.first { $0.recordID == "coffee" })
+    let totals = try #require(model.ledgerCards.first { $0.id == "life" }?.totals)
+    let updated = await model.update([coffee], changes: ["isDeleted": .bool(true)])
+    #expect(updated)
+    model.select(.stats)
+    #expect(model.pages?.current !== initial)
+    #expect(model.pages?.current.report.expense == Decimal(175) / 10)
+    model.select(.ledgers)
+    #expect(model.ledgerCards.first { $0.id == "life" }?.totals.expense == totals.expense - Decimal(125) / 10)
+    #expect(model.switchBook("trade"))
+    model.select(.stats)
+    let book = try #require(model.book)
+    let timeline = try #require(model.timeline)
+    let report = StatsProjection(book: book, timeline: timeline, period: model.period)
+    #expect(book.id == "trade" && model.pages?.current.report.expense == report.expense)
+    model.clearSession()
+    #expect(model.pages == nil && model.ledgerCards.isEmpty)
+}
