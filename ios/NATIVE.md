@@ -1,6 +1,6 @@
 # 个人记账本 · iOS 原生工程
 
-在 Xcode 26 中打开 `PersonalLedger.xcodeproj`，选择共享方案 `PersonalLedger`。工程支持 iOS 26 及以上的 iPhone 和 iPad。已完成源码接入与离线工程检查，尚未编译、签名、运行或执行真机升级。
+在 Xcode 26 中打开 `PersonalLedger.xcodeproj`，选择共享方案 `PersonalLedger`。工程支持 iOS 26 及以上的 iPhone 和 iPad。独立验收方案为 `PersonalLedgerReview`。编译、截图和设备包以新分支对应提交的 GitHub Actions 结果为准。真机签名与升级需要单独核对。
 
 | 项目 | 配置 |
 | --- | --- |
@@ -11,7 +11,7 @@
 | 本机数据 | `LedgerCore`，本地 Swift 包 |
 | 旧版资源 | 仅引用 `App/App/Assets.xcassets` 和 `App/App/Base.lproj/LaunchScreen.storyboard` |
 
-保持以上目录的相对位置。新目标通过本地 Swift 包引入界面和数据层，无需安装 CocoaPods、前端依赖或启动网页。仓库原有 iOS 工程和 GitHub 构建工作流仍用于旧版。原生工程未指定开发团队或签名证书。
+保持以上目录的相对位置。新目标通过本地 Swift 包引入界面和数据层，无需安装 CocoaPods、前端依赖或启动网页。旧版网页与 Android 目标不参与构建，本分支的旧打包任务已停用。原生工程未指定开发团队或签名证书。
 
 ## 启动与升级
 
@@ -38,7 +38,7 @@
 
 ## 后续验收
 
-以下内容仍需在允许编译后验证。先用合成数据及独立测试安装，勿卸载或覆盖唯一的真实账本。
+在 macOS 上用独立的空临时目录作为 `RUNNER_TEMP`，运行 `bash Verification/simulator.sh`。脚本仅创建并清理本次的独立模拟器。它在前台应用中执行所有 Swift 测试，通过后读取 `Tests.xcresult` 核对结果及 95 张 PNG。设备构建使用 `bash Verification/device.sh`。先用合成数据及独立测试安装，勿卸载或覆盖唯一的真实账本。
 
 - 核实侧载工具实际签出的应用标识、开发团队、应用标识前缀、钥匙串访问组及容器连续性。仅包名相同不能保证能读取原数据。
 - 分别测试全新安装、同签升级、签名不一致、锁屏、低存储、暂存中断、核对时退出、重新读取与激活后重启。检查首页账本、汇总金额、库存分配、分类、操作记录、聊天历史、待同步队列与图片可用性。

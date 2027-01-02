@@ -13,7 +13,7 @@ struct SettingsView: View {
         default: nil
         }
     }
-    private var title: String {
+    private func title(_ subpage: SettingsDestination?) -> String {
         switch subpage {
         case .security: "云同步与备份"
         case .ai: "AI 助手"
@@ -39,6 +39,36 @@ struct SettingsView: View {
     private var strength: Int { model.appearance.strength }
 
     var body: some View {
+        NavigationStack(path: navigation) {
+            page(nil)
+                .navigationDestination(for: SettingsDestination.self) { destination in
+                    page(destination)
+                }
+        }
+        .sheet(item: $state.jsonShare) { file in LedgerActivitySheet(file: file) }
+        .alert(item: $state.confirmation) { request in
+            let message = request.message.map { Text($0) }
+            let confirm: Alert.Button =
+                request.destructive
+                ? .destructive(Text("确定")) { state.confirm(request) }
+                : .default(Text("确定")) { state.confirm(request) }
+            return Alert(
+                title: Text(request.title), message: message, primaryButton: .cancel(Text("取消")),
+                secondaryButton: confirm)
+        }
+    }
+
+    // Keep the settings list mounted. A system back gesture uses the same
+    // cleanup as the visible back button, only once the pop is committed.
+    private var navigation: Binding<[SettingsDestination]> {
+        Binding(
+            get: { subpage.map { [$0] } ?? [] },
+            set: { path in
+                if path.isEmpty && subpage != nil { state.navigate(nil) }
+            })
+    }
+
+    private func page(_ subpage: SettingsDestination?) -> some View {
         ZStack(alignment: .top) {
             if subpage == .categories, let page = state.categorySettings {
                 CategorySettingsView(model: model, state: page, safe: safe)
@@ -87,26 +117,16 @@ struct SettingsView: View {
                         }.padding(.horizontal, 16).padding(.top, safe.top + 72 + 16).padding(
                             .bottom, safe.bottom + 96)
                     }
-                }.scrollIndicators(.hidden).scrollDismissesKeyboard(.interactively).id(subpage)
+                }.scrollIndicators(.hidden).scrollDismissesKeyboard(.interactively)
             }
-            header
+            header(subpage)
         }.background(Color.page)
-            .sheet(item: $state.jsonShare) { file in LedgerActivitySheet(file: file) }
-            .alert(item: $state.confirmation) { request in
-                let message = request.message.map { Text($0) }
-                let confirm: Alert.Button =
-                    request.destructive
-                    ? .destructive(Text("确定")) { state.confirm(request) }
-                    : .default(Text("确定")) { state.confirm(request) }
-                return Alert(
-                    title: Text(request.title), message: message, primaryButton: .cancel(Text("取消")),
-                    secondaryButton: confirm)
-            }
+            .toolbar(.hidden, for: .navigationBar)
     }
 
-    private var header: some View {
+    private func header(_ subpage: SettingsDestination?) -> some View {
         ZStack {
-            Text(title).font(.system(size: 16, weight: .semibold))
+            Text(title(subpage)).font(.system(size: 16, weight: .semibold))
             HStack {
                 if subpage != nil {
                     Button {

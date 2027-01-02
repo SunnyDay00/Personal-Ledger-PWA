@@ -8,13 +8,17 @@ on:
 permissions:
   contents: read
 
+concurrency:
+  group: personal-ledger-native-parity
+  cancel-in-progress: true
+
 jobs:
   native:
     if: github.ref == 'refs/heads/codex/ios-26-native-parity' && (github.event_name == 'workflow_dispatch' || contains(github.event.head_commit.message, '【原生验收】'))
-    runs-on: macos-15
+    runs-on: macos-26
     timeout-minutes: 40
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v6
         with:
           persist-credentials: false
       - uses: maxim-lobanov/setup-xcode@v1
@@ -28,13 +32,13 @@ jobs:
         run: bash ios/Verification/simulator.sh
       - name: 编译并检查未签名原生应用
         run: bash ios/Verification/device.sh
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v6
         with:
           name: PersonalLedger-iOS26-unsigned
           path: ${{ runner.temp }}/native-device/PersonalLedger-iOS26-unsigned.ipa
           if-no-files-found: error
           retention-days: 7
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v6
         if: always()
         with:
           name: PersonalLedger-iOS26-review

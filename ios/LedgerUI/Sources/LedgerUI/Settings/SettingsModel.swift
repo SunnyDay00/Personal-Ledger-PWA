@@ -3,7 +3,7 @@ import LedgerCore
 import Network
 import Observation
 
-public enum SettingsDestination: String, Sendable {
+public enum SettingsDestination: String, Hashable, Sendable {
     case security, ai, ledgers, defaultLedger, categories, autoRecords, storage, history, theme, shortcuts, layout
     case export, debug, about
 }

@@ -5,6 +5,7 @@ on:
 
 jobs:
   build:
+    if: github.ref != 'refs/heads/codex/ios-26-native-parity'
     runs-on: ubuntu-latest
 
     steps:

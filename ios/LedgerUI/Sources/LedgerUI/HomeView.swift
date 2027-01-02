@@ -9,7 +9,6 @@ struct HomeView: View {
     let safe: EdgeInsets
     @State private var menu = false
     @State private var highlight: String?
-    @State private var appeared = false
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     @Environment(\.colorScheme) private var scheme
@@ -58,7 +57,7 @@ struct HomeView: View {
                         withAnimation(reduceMotion ? nil : .easeInOut) { proxy.scrollTo(target, anchor: .center) }
                         highlight = target
                         do { try await Task.sleep(for: .milliseconds(2200)) } catch { return }
-                        withAnimation(.easeOut(duration: 0.3)) { highlight = nil }
+                        withAnimation(reduceMotion ? nil : .smooth(duration: 0.24)) { highlight = nil }
                     }
                 }
                 if menu {
@@ -68,11 +67,6 @@ struct HomeView: View {
                     model: model, selection: $selection, book: book, menu: $menu, top: safe.top,
                     width: viewport.size.width)
             }
-            .offset(y: appeared ? 0 : viewport.size.height)
-        }
-        .onAppear {
-            let animate = model.settings["enableAnimations"]?.flag == true && !reduceMotion
-            withAnimation(animate ? .easeOut(duration: 0.3) : nil) { appeared = true }
         }
     }
 
@@ -113,7 +107,7 @@ struct HomeView: View {
                 GeometryReader { geo in
                     Capsule().fill(Color.disc)
                     Capsule().fill(fill).frame(width: geo.size.width * CGFloat(budget.progress))
-                        .animation(.easeInOut(duration: 0.5), value: budget.progress)
+                        .animation(reduceMotion ? nil : .smooth(duration: 0.32), value: budget.progress)
                 }.frame(height: 10)
                 if over {
                     HStack(spacing: 4) {
@@ -256,6 +250,7 @@ struct LedgerPeriodPicker: View {
 }
 
 struct LedgerSummaryCards: View {
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     let book: HomeBook
     let income: Decimal
     let expense: Decimal
@@ -275,6 +270,10 @@ struct LedgerSummaryCards: View {
             Text(title).font(.system(size: 12)).foregroundStyle(Color.secondaryInk).frame(height: 16)
             Text(verbatim: book.money(amount)).font(.system(size: 14, weight: .bold)).monospacedDigit()
                 .foregroundStyle(color).lineLimit(1).minimumScaleFactor(0.65).frame(height: 20)
+                .contentTransition(
+                    reduceMotion ? .identity : .numericText(value: NSDecimalNumber(decimal: amount).doubleValue)
+                )
+                .animation(reduceMotion ? nil : .smooth(duration: 0.24), value: amount)
         }
         .frame(maxWidth: .infinity).padding(12).originalCard()
     }

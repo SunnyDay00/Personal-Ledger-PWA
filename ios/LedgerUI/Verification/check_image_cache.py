@@ -29,7 +29,7 @@ class CacheParity(unittest.TestCase):
             self.assertIn(title, original)
             self.assertIn(title, routing)
         self.assertIn("SettingsView(model: model, state: model.preferences", (ui / "LedgerShell.swift").read_text())
-        self.assertIn(".storage", (ui / "Settings/SettingsView.swift").read_text().split("private var subpage:")[1].split("private var title:")[0])
+        self.assertIn(".storage", (ui / "Settings/SettingsView.swift").read_text().split("private var subpage:")[1].split("private func title(")[0])
         self.assertIn("ImageCacheView(state: page)", routing)
         labels = ["缓存管理", "已缓存图片", "缓存容量限制", "清空图片缓存"]
         for text in [storage, view]:

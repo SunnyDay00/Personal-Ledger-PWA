@@ -41,7 +41,7 @@ class OtherSettingsChecks(unittest.TestCase):
 
     def test_about_view_and_reset_position(self):
         self.assertIn("SettingsView(model: model, state: model.preferences", shell)
-        self.assertIn(".about", (ui / "Settings/SettingsView.swift").read_text().split("private var subpage:")[1].split("private var title:")[0])
+        self.assertIn(".about", (ui / "Settings/SettingsView.swift").read_text().split("private var subpage:")[1].split("private func title(")[0])
         self.assertIn('case .about: "关于"', page)
         for label in ["个人记账本", "更新日志", "Wallet"]:
             self.assertIn(label, old.split("const renderAbout =")[1])

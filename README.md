@@ -1,12 +1,14 @@
 # 个人记账本 · iOS 26 原生重构分支
 
+首启与设置子页使用系统 `NavigationStack`，保留现有标题、返回入口和页面顺序。切换主页面时底栏保持原位。移除首页和统计页的整屏入场位移，金额使用系统数字过渡。弹层仅在切换界面时执行过渡，尊重系统“减弱动态效果”。
+
 共享方案 `PersonalLedgerReview` 使用正式应用承载模拟器测试。它在独立的 iOS 26 模拟器执行两个 Swift 包的测试，核对 95 张系统渲染截图，测试资源不会打入正式应用。
 
 本分支的 [原生验收流程](.github/workflows/native-ledger.yml) 仅面向 `codex/ios-26-native-parity`。推送提交说明带有“【原生验收】”的版本时，GitHub macOS 使用 Xcode 26 编译原生应用并核对未签名 IPA 的标识、最低系统和资源。应用构建只需要 Xcode 与两个本地 Swift 包。
 
 当前分支从 `main` 的 `983da94` 开始。原生开发目标仅包括 iPhone 和 iPad，沿用原应用的 `com.personal.ledger.pwa` 标识和 `personalledger` URL Scheme。保留原版页面结构、入口与交互。
 
-[原生 Xcode 工程](ios/PersonalLedger.xcodeproj) 使用共享方案 `PersonalLedger`，版本为 7.7.1，构建号为 26。新工程沿用原图标和启动图，独立引用两个本地 Swift 包。原有的 `ios/App` 和 GitHub 工作流仍产生旧版应用。[启动与升级说明](ios/NATIVE.md) 包含侧载签名条件、迁移步骤和验收清单。
+[原生 Xcode 工程](ios/PersonalLedger.xcodeproj) 使用共享方案 `PersonalLedger`，版本为 7.7.1，构建号为 26。新工程沿用原图标和启动图，独立引用两个本地 Swift 包。旧版网页和 Android 源码留作对照。本分支禁用 Android 与旧版 Capacitor 的构建任务。[启动与升级说明](ios/NATIVE.md) 包含侧载签名条件、迁移步骤和验收清单。
 
 [LedgerCore](ios/LedgerCore/README.md) 是独立的本机 Swift 包，包含原版数据只读提取、加密暂存、验收后切换、记账规则和原账号协议字段映射。已激活时优先使用原生库。升级时只读检查旧来源，核对通过并经用户确认后才切换。只有确认旧来源和原生库都为空时才询问是否新装，用户确认后再次检查。
 
@@ -50,9 +52,9 @@
 
 [本地 JSON 恢复](ios/LedgerCore/Sources/LedgerCore/FirstRunBackup.swift) 不沿用登录会话。WebDAV 配置和 AI 密钥可分别选择，默认都关闭。恢复后仍需重新登录，自动备份保持关闭，AI 查询需重新授权。导入只写本机，不改动服务器存储格式。
 
-[首页、录入、统计、账本、助手、设置及首启验收代码](ios/LedgerUI/Tests/LedgerUITests/HomeReview.swift) 用合成数据加载正式 SwiftUI 视图，预留九十五个 iOS 验收场景。目前仅完成源码和离线检查，尚未编译、运行或确认视觉效果。
+[首页、录入、统计、账本、助手、设置及首启验收代码](ios/LedgerUI/Tests/LedgerUITests/HomeReview.swift) 用合成数据加载正式 SwiftUI 视图，预留九十五个 iOS 验收场景。验收时按编号导出原生窗口的 PNG，截图齐全后仍需逐页核对效果。
 
-**原生工程验收状态**　已完成应用入口和两个 Swift 包的源码接入。142 项离线检查及矢量资源核对通过。尚未编译或制作原生 IPA。后续需检查 Xcode 构建、真实页面、同签覆盖与数据一致性。
+**原生工程验收状态**　已完成应用入口和两个 Swift 包的源码接入。构建和模拟器结果以对应提交的 GitHub Actions 记录为准。同签覆盖与真机数据一致性仍需单独核对。
 
 本分支不调整已部署的 Worker、服务端表结构、对象键名或备份格式。原版源码及以下说明保留作历史行为和协议的核对依据。重签安装可能改变应用标识，请保留旧安装和本机数据，避免卸载、退出账号或清空数据。
 

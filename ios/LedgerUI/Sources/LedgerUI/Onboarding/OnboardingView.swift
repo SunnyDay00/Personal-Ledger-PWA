@@ -10,10 +10,34 @@ struct OnboardingView: View {
     @FocusState private var naming: Bool
 
     var body: some View {
+        NavigationStack(path: navigation) {
+            page(.intro)
+                .navigationDestination(for: OnboardingModel.Screen.self) { screen in
+                    page(screen)
+                }
+        }
+        .tint(accent)
+        .fileImporter(isPresented: $state.picking, allowedContentTypes: [.json]) { result in
+            Task { await state.pick(result) }
+        }
+        .sheet(item: $state.backup) { backup in
+            RestoreOptions(state: state, backup: backup)
+        }
+    }
+
+    private var navigation: Binding<[OnboardingModel.Screen]> {
+        Binding(
+            get: { state.screen == .intro ? [] : [state.screen] },
+            set: { path in
+                if path.isEmpty && state.screen != .intro && !state.busy { state.show(.intro) }
+            })
+    }
+
+    private func page(_ screen: OnboardingModel.Screen) -> some View {
         GeometryReader { area in
             ScrollView {
                 VStack(alignment: .leading, spacing: 0) {
-                    if state.screen == .intro {
+                    if screen == .intro {
                         intro
                     } else {
                         Button {
@@ -23,8 +47,8 @@ struct OnboardingView: View {
                                 LedgerIcon("ChevronLeft", 20)
                                 Text("返回").font(.system(size: 16))
                             }.frame(minHeight: 24).foregroundStyle(Color.secondaryInk)
-                        }.padding(.bottom, state.screen == .create ? 40 : 24)
-                        switch state.screen {
+                        }.padding(.bottom, screen == .create ? 40 : 24)
+                        switch screen {
                         case .create: create
                         case .auth: account
                         case .restore: restore
@@ -34,24 +58,17 @@ struct OnboardingView: View {
                     }
                 }
                 .padding(.horizontal, 24)
-                .padding(.top, max(safe.top, state.screen == .intro ? 80 : 48))
+                .padding(.top, max(safe.top, screen == .intro ? 80 : 48))
                 .padding(.bottom, max(24, safe.bottom))
                 .frame(maxWidth: 384, minHeight: area.size.height, alignment: .topLeading)
                 .frame(maxWidth: .infinity)
-                .id(state.screen)
             }
             .scrollIndicators(.hidden)
             .scrollDismissesKeyboard(.interactively)
             .disabled(state.busy)
             .background(Color.page)
         }
-        .tint(accent)
-        .fileImporter(isPresented: $state.picking, allowedContentTypes: [.json]) { result in
-            Task { await state.pick(result) }
-        }
-        .sheet(item: $state.backup) { backup in
-            RestoreOptions(state: state, backup: backup)
-        }
+        .toolbar(.hidden, for: .navigationBar)
     }
 
     private var intro: some View {

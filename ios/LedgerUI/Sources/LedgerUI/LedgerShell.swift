@@ -6,6 +6,8 @@ public struct LedgerShell: View {
     private let publishShortcuts: Bool
     @State private var selection = HomeSelection()
     @Environment(\.scenePhase) private var phase
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    private var slideEntry: Bool { model.settings["enableAnimations"]?.flag == true && !reduceMotion }
 
     public init(model: LedgerHomeModel, publishShortcuts: Bool = true) {
         self.model = model
@@ -24,7 +26,12 @@ public struct LedgerShell: View {
                     } else if model.book == nil {
                         ledgerManagement(safe: safe)
                     } else if let book = model.book, let timeline = model.timeline {
-                        content(book: book, timeline: timeline, safe: safe)
+                        // Keep the native glass bar outside the page transition.
+                        ZStack {
+                            content(book: book, timeline: timeline, safe: safe)
+                        }
+                        .animation(reduceMotion ? nil : .smooth(duration: 0.18), value: model.tab)
+                        .animation(reduceMotion ? nil : .smooth(duration: 0.18), value: model.assistant)
                         bottomBar(book: book, width: geometry.size.width)
                         if model.tab == .home && selection.active {
                             HomeBatchView(model: model, selection: $selection, book: book, safe: safe)
@@ -61,8 +68,13 @@ public struct LedgerShell: View {
                         .zIndex(7)
                 }
             }
-            .animation(.easeOut(duration: 0.3), value: model.routes.hidesBar)
-            .animation(.easeOut(duration: 0.2), value: model.routes.viewingImages)
+            .animation(reduceMotion ? nil : .smooth(duration: 0.29), value: model.routes.surface)
+            .transaction { transaction in
+                if reduceMotion {
+                    transaction.animation = nil
+                    transaction.disablesAnimations = true
+                }
+            }
             .buttonStyle(.plain)
             .disabled(model.preferences.job == .logout)
             .foregroundStyle(Color.ink)
@@ -147,7 +159,7 @@ public struct LedgerShell: View {
                 original: request.original, clipboardImage: model.entryClipboard, prefill: model.entryPrefill
             )
             .id(request.original?.recordID ?? "new")
-            .transition(model.settings["enableAnimations"]?.flag == true ? .move(edge: .bottom) : .identity)
+            .transition(slideEntry ? .move(edge: .bottom) : .opacity)
             .zIndex(model.tab == .settings ? 6 : 0)
         }
         if case .syncLog = model.overlay {

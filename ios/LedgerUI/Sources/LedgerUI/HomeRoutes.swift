@@ -6,6 +6,20 @@ struct HomeRoutes {
     private(set) var presented: LedgerOverlay?
     private(set) var searchCovered = false
 
+    // Only a change of surface should animate. A draft, date or image change
+    // inside the current presentation must not restart its transition.
+    enum Surface: Equatable { case search, budget, images, entry, syncLog }
+    var surface: Surface? {
+        switch presented {
+        case .search: .search
+        case .budget: .budget
+        case .images: .images
+        case .add, .edit: .entry
+        case .syncLog: .syncLog
+        case nil: nil
+        }
+    }
+
     var searchVisible: Bool {
         if case .search = presented { return true }
         return searchCovered

@@ -41,7 +41,7 @@ class HistoryParity(unittest.TestCase):
         self.assertIn('row("ClipboardList", "操作历史", "", .history)', routing)
         self.assertIn('case .history: "操作历史"', routing)
         self.assertIn("SettingsView(model: model, state: model.preferences", (ui / "LedgerShell.swift").read_text())
-        self.assertIn(".history", (ui / "Settings/SettingsView.swift").read_text().split("private var subpage:")[1].split("private var title:")[0])
+        self.assertIn(".history", (ui / "Settings/SettingsView.swift").read_text().split("private var subpage:")[1].split("private func title(")[0])
         self.assertIn("OperationHistoryView(state:", routing)
         for old, new in [("暂无操作记录", "暂无操作记录"), ("items-start gap-3", "alignment: .top, spacing: 12"),
                          ("w-8 h-8 rounded-full", "width: 32, height: 32"), ("w-4 h-4", "LedgerIcon(meta.icon, 16)"),

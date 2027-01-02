@@ -7,7 +7,6 @@ struct StatisticsView: View {
     let report: StatsProjection
     let safe: EdgeInsets
     @State private var menu = false
-    @State private var appeared = false
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     private var animate: Bool { model.settings["enableAnimations"]?.flag == true && !reduceMotion }
@@ -48,14 +47,13 @@ struct StatisticsView: View {
                         model: model, book: book, periodTitle: report.title,
                         target: target, detail: report.detail(target), safe: safe
                     )
-                    .transition(animate ? .move(edge: .bottom) : .identity)
+                    .transition(animate ? .move(edge: .bottom) : .opacity)
                     .zIndex(1)
                 }
             }
-            .animation(animate ? .easeOut(duration: 0.3) : nil, value: model.stats.detail != nil)
-            .offset(y: appeared ? 0 : viewport.size.height)
+            .animation(
+                reduceMotion ? nil : .smooth(duration: animate ? 0.32 : 0.18), value: model.stats.detail != nil)
         }
-        .onAppear { withAnimation(animate ? .easeOut(duration: 0.3) : nil) { appeared = true } }
     }
 }
 
