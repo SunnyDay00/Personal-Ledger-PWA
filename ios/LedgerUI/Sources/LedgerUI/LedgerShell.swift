@@ -41,7 +41,11 @@ public struct LedgerShell: View {
                     }
                 }
                 homeOverlays
-                if let token = model.undoToken { undoToast(token) }
+                if let token = model.undoToken {
+                    undoToast(token)
+                        .transition(reduceMotion ? .opacity : .offset(y: 16).combined(with: .opacity))
+                        .zIndex(3)
+                }
                 if model.tab == .settings && model.settingsDestination == .defaultLedger {
                     DefaultLedgerPicker(model: model).zIndex(4)
                 }
@@ -68,7 +72,8 @@ public struct LedgerShell: View {
                         .zIndex(7)
                 }
             }
-            .animation(reduceMotion ? nil : .smooth(duration: 0.29), value: model.routes.surface)
+            .animation(reduceMotion ? nil : LedgerMotion.sheet, value: model.routes.surface)
+            .animation(reduceMotion ? nil : LedgerMotion.selection, value: model.undoToken != nil)
             .transaction { transaction in
                 if reduceMotion {
                     transaction.animation = nil
@@ -111,23 +116,27 @@ public struct LedgerShell: View {
         }
     }
 
+    private var pageTransition: AnyTransition {
+        reduceMotion ? .identity : .opacity.combined(with: .scale(scale: 0.987))
+    }
+
     @ViewBuilder private func content(book: HomeBook, timeline: HomeProjection, safe: EdgeInsets) -> some View {
         switch model.tab {
         case .home:
             HomeView(model: model, selection: $selection, book: book, timeline: timeline, safe: safe)
-                .ignoresSafeArea(.container, edges: .vertical)
+                .ignoresSafeArea(.container, edges: .vertical).transition(pageTransition)
         case .stats:
             if !model.assistant {
                 StatisticsView(
                     model: model, book: book,
                     report: StatsProjection(book: book, timeline: timeline, period: model.period), safe: safe
                 )
-                .ignoresSafeArea(.container, edges: .vertical)
+                .ignoresSafeArea(.container, edges: .vertical).transition(pageTransition)
             }
-        case .ledgers: ledgerManagement(safe: safe)
+        case .ledgers: ledgerManagement(safe: safe).transition(pageTransition)
         case .settings:
             SettingsView(model: model, state: model.preferences, safe: safe)
-                .ignoresSafeArea(.container, edges: .vertical)
+                .ignoresSafeArea(.container, edges: .vertical).transition(pageTransition)
         }
         if model.assistantMounted {
             AssistantView(model: model, chat: model.chat, safe: safe)
@@ -166,7 +175,7 @@ public struct LedgerShell: View {
                 original: request.original, clipboardImage: model.entryClipboard, prefill: model.entryPrefill
             )
             .id(request.original?.recordID ?? "new")
-            .transition(slideEntry ? .move(edge: .bottom) : .opacity)
+            .transition(slideEntry ? .move(edge: .bottom) : pageTransition)
             .zIndex(model.tab == .settings ? 6 : 0)
         }
         if case .syncLog = model.overlay {
@@ -191,7 +200,7 @@ public struct LedgerShell: View {
     private func undoToast(_ token: UUID) -> some View {
         HStack {
             Text("已删除，撤回？").font(.system(size: 14, weight: .medium))
-                .foregroundStyle(Color.pair(0xffffff, 0))
+                .foregroundStyle(Color.ink)
             Spacer()
             Button("撤销") {
                 let rows = model.undoRows
@@ -202,9 +211,7 @@ public struct LedgerShell: View {
             .padding(.horizontal, 8).frame(height: 28)
         }
         .padding(.horizontal, 16).padding(.vertical, 12)
-        .background(Color.pair(0x27272a, 0xf4f4f5).opacity(0.9))
-        .background(.ultraThinMaterial).clipShape(RoundedRectangle(cornerRadius: 16))
-        .shadow(color: .black.opacity(0.1), radius: 8, y: 5)
+        .ledgerGlass(in: RoundedRectangle(cornerRadius: 16), interactive: false)
         .padding(.horizontal, 16).padding(.bottom, 80)
         .frame(maxHeight: .infinity, alignment: .bottom)
         .task(id: token) {

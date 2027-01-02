@@ -26,7 +26,7 @@ class EntryChecks(unittest.TestCase):
         self.assertIn("case .add(let type)", routes)
         self.assertIn("case .edit(let row)", routes)
         self.assertIn("searchCovered = searchVisible", routes)
-        view = (entry / "EntryView.swift").read_text()
+        view = " ".join((entry / "EntryView.swift").read_text().split())
         sequence = ["if draft.selected != nil { bottom(", "if !draft.photos.isEmpty { thumbnails }",
                     "EntryNote(", "TradeSummary(", "EntryKeypad("]
         indices = [view.index(item) for item in sequence]
@@ -142,7 +142,7 @@ class EntryChecks(unittest.TestCase):
         self.assertEqual(sell["tradeAllocations"], [{"buyTransactionId": buy["id"], "quantity": 1}])
         self.assertEqual(sell["tradeGrossAmount"] - sell["tradeFeeAmount"] - 101, Decimal("26.4"))
         review = (tests / "HomeReview.swift").read_text()
-        self.assertEqual(re.findall(r'try await (?:self\.)?record\("(\d+)-', review), [f"{i:02d}" for i in range(1, 96)])
+        self.assertEqual(re.findall(r'try await (?:self\.)?record\("(\d+)-', review), [f"{i:02d}" for i in range(1, 98)])
 
 
 if __name__ == "__main__":

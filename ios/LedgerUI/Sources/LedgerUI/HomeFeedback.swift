@@ -7,6 +7,9 @@ import UIKit
     enum Haptic { case light, medium, heavy, success }
     enum Sound { case click, tick, delete, undo, success }
 
+    // Reuse generators across a burst of keypad input or a tab scrub.
+    private static var impacts: [UIImpactFeedbackGenerator.FeedbackStyle: UIImpactFeedbackGenerator] = [:]
+    private static let completion = UINotificationFeedbackGenerator()
     private var players: [Sound: AVAudioPlayer] = [:]
 
     static func vibrate(_ haptic: Haptic, settings: Fields) {
@@ -15,13 +18,16 @@ import UIKit
         let style: UIImpactFeedbackGenerator.FeedbackStyle
         switch haptic {
         case .success:
-            UINotificationFeedbackGenerator().notificationOccurred(.success)
+            completion.notificationOccurred(.success)
             return
         case .light: style = appearance.strength >= 3 ? .heavy : (appearance.strength >= 2 ? .medium : .light)
         case .medium: style = appearance.strength >= 2 ? .heavy : .medium
         case .heavy: style = .heavy
         }
-        UIImpactFeedbackGenerator(style: style).impactOccurred()
+        let generator = impacts[style] ?? UIImpactFeedbackGenerator(style: style)
+        impacts[style] = generator
+        generator.impactOccurred()
+        generator.prepare()
     }
 
     func play(_ sound: Sound, haptic: Haptic?, settings: Fields) {

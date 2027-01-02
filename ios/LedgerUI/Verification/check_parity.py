@@ -16,13 +16,36 @@ shell = (ui / "LedgerShell.swift").read_text()
 
 
 class Parity(unittest.TestCase):
-    def test_native_uikit_view_verbatim(self):
-        marker = "@available(iOS 26.0, *)\nprivate final class NativeBottomBarView"
-        self.assertEqual(original[original.index(marker):], bar[bar.index(marker):])
-        self.assertIn("UIGlassEffect(style: .regular)", bar)
-        self.assertIn("[homeButton, statsButton, addSlot, ledgersButton, settingsButton]", bar)
-        self.assertIn("statsButton.showsMenuAsPrimaryAction = false", bar)
-        self.assertIn("addButton.showsMenuAsPrimaryAction = true", bar)
+    def test_uikit_slots_actions_and_menus_match_original(self):
+        # The native view adds a draggable indicator. Keep the original four
+        # navigation destinations, primary add action and secondary menu intact.
+        def compact(s):
+            return re.sub(r",(?=[])}])", "", re.sub(r"\s+", "", s))
+        for src in (original, bar):
+            for item in ["UIGlassEffect(style: .regular)", "stack.distribution = .fillEqually",
+                         "[homeButton, statsButton, addSlot, ledgersButton, settingsButton]",
+                         "statsButton.showsMenuAsPrimaryAction = false", "addButton.showsMenuAsPrimaryAction = true",
+                         '["type": "tab", "tab": tab]', "for: .touchUpInside"]:
+                self.assertIn(compact(item), compact(src))
+        def between(src, start, end):
+            src, start, end = map(compact, (src, start, end))
+            return src[src.index(start):src.index(end, src.index(start))]
+        for start, end in [("let addSlot = UIView()", "required init?"),
+                           ("configureNavigationButton(homeButton", "private func configureNavigationButton")]:
+            self.assertEqual(between(original, start, end), between(bar, start, end))
+
+    def test_native_drag(self):
+        for key in ["addGestureRecognizer(pan)", "pan.cancelsTouchesInView = true",
+                    "isDescendant(of: addButton)", "lens.isUserInteractionEnabled = false",
+                    "case .failed, .cancelled:", "UIAccessibility.isReduceMotionEnabled",
+                    "UIAccessibility.isReduceTransparencyEnabled", "if !visible { bar.cancelTracking() }"]:
+            self.assertIn(key, bar)
+        tracking = bar.split("func track(_ phase:")[1].split("func cancelTracking()")[0]
+        preview, release = tracking.split("case .ended:")
+        self.assertNotIn('"type": "tab"', preview)
+        self.assertNotIn('"type": "add"', tracking)
+        self.assertIn('"type": "tab"', release)
+        self.assertIn("choice ?? selected", release)
 
     def test_bar_anchors(self):
         for source, target in [
@@ -50,7 +73,7 @@ class Parity(unittest.TestCase):
         for source, order in [
             (legacy, ['name="ChevronLeft"', "['week', 'month', 'year']", "grid-cols-3 gap-3",
                       "预算 {", "key: 'all'", "transactionSections.map"]),
-            (home, ["periodPicker.padding", "cards.padding", "budgetCard(budget)", "filters.padding",
+            (home, ["periodPicker.padding", "cards.modifier(PeriodSwipe(model: model)).padding", "budgetCard(budget)", "filters.padding",
                     "ForEach(timeline.sections)"]),
             (header, ['"ChevronDown"', '"完成"', 'disc("PieChart"', 'disc("Search"', "cloud\n"]),
         ]:

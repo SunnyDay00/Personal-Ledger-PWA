@@ -5,7 +5,7 @@
 | 项目 | 配置 |
 | --- | --- |
 | 应用标识 | `com.personal.ledger.pwa` |
-| 版本 | 7.7.1，原生工程构建号 26，旧版构建号 23 |
+| 版本 | 7.7.1，原生工程构建号 27，旧版构建号 23 |
 | 系统入口 | `NativeApp/LedgerApplication.swift` 与 `NativeApp/Info.plist` |
 | 启动、迁移和界面 | `LedgerUI/Sources/LedgerUI/Launch` 和 `LedgerShell` |
 | 本机数据 | `LedgerCore`，本地 Swift 包 |
@@ -38,11 +38,12 @@
 
 ## 后续验收
 
-在 macOS 上用独立的空临时目录作为 `RUNNER_TEMP`，运行 `bash Verification/simulator.sh`。脚本仅创建并清理本次的独立模拟器。它在前台应用中执行所有 Swift 测试，通过后读取 `Tests.xcresult` 核对结果及 95 张 PNG。设备构建使用 `bash Verification/device.sh`。先用合成数据及独立测试安装，勿卸载或覆盖唯一的真实账本。
+在 macOS 上用独立的空临时目录作为 `RUNNER_TEMP`，运行 `bash Verification/simulator.sh`。脚本仅创建并清理本次的独立模拟器。它在前台应用中执行所有 Swift 测试，通过后读取 `Tests.xcresult` 核对结果及 97 张 PNG。设备构建使用 `bash Verification/device.sh`。先用合成数据及独立测试安装，勿卸载或覆盖唯一的真实账本。
 
 - 核实侧载工具实际签出的应用标识、开发团队、应用标识前缀、钥匙串访问组及容器连续性。仅包名相同不能保证能读取原数据。
 - 分别测试全新安装、同签升级、签名不一致、锁屏、低存储、暂存中断、核对时退出、重新读取与激活后重启。检查首页账本、汇总金额、库存分配、分类、操作记录、聊天历史、待同步队列与图片可用性。
-- 使用 `LedgerUI/README.md` 的 95 个场景对照旧版页面。另核对新装确认、迁移报告、异常提示和大字体。Swift 测试见 `LedgerUI/Tests/LedgerUITests/LaunchTests.swift`，需要 iOS 环境。
+- 在 iPhone 上从首页横拖到统计、滑过中间加号到设置，确认玻璃块跟手、松手才切换。测试滑回起点、松在加号和上滑离开后松手。另核对统计长按、加号轻点、横竖屏切换、减弱动态效果和关闭触感。
+- 使用 `LedgerUI/README.md` 的 97 个场景对照旧版页面。另核对新装确认、迁移报告、异常提示和大字体。Swift 测试见 `LedgerUI/Tests/LedgerUITests/LaunchTests.swift`，需要 iOS 环境。
 - 分别在应用退出、后台与前台时唤起 `personalledger://add?amount=25&note=早餐&category=餐饮`。核对普通本、买卖本、错误分类、重复请求、无图片、有图片及拒绝粘贴。取消草稿后核对流水和队列保持原样。
 - 任何真实账号、云端读写、签名、IPA 和设备安装均未在这次离线核对中执行。
 

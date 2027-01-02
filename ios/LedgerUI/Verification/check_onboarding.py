@@ -152,7 +152,7 @@ class OnboardingChecks(unittest.TestCase):
         self.assertEqual(payload["currentLedgerId"], "life")
         self.assertIn("authSession", payload["settings"])
         self.assertEqual(payload["transactions"][0]["ledger_id"], "life")
-        review = (package / "Tests/LedgerUITests/HomeReview.swift").read_text().split("func testOnboardingOnDevice")[1]
+        review = (package / "Tests/LedgerUITests/HomeReview.swift").read_text().split("func testOnboardingOnDevice")[1].split("func reviewDrag")[0]
         self.assertEqual(re.findall(r'record\("(\d+)-', review), [str(i) for i in range(86, 96)])
         self.assertIn("publishShortcuts: false", review)
 

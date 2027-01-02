@@ -160,6 +160,7 @@ final class HomeReview: XCTestCase {
         XCTAssertEqual(rect.width, min(440, window.safeAreaLayoutGuide.layoutFrame.width - 32), accuracy: 0.5)
         XCTAssertEqual(rect.midX, window.safeAreaLayoutGuide.layoutFrame.midX, accuracy: 0.5)
         XCTAssertEqual(window.bounds.maxY - rect.maxY, 24, accuracy: 0.5)
+        try await reviewDrag(try XCTUnwrap(bar as? NativeBottomBarView), window, model)
         window.overrideUserInterfaceStyle = .dark
         try await record("02-普通本-深色", window, model)
         window.overrideUserInterfaceStyle = .light
@@ -703,6 +704,45 @@ final class HomeReview: XCTestCase {
             XCTAssertEqual(model.book?.name, "个人生活")
             try await self.record("95-首本建成进入首页", window, model)
         }
+    }
+
+    // Drive the production pan handler in the mounted app, with real hit testing
+    // and menu configuration. These are two intermediate frames before release.
+    @MainActor private func reviewDrag(_ bar: NativeBottomBarView, _ window: UIWindow, _ model: LedgerHomeModel)
+        async throws
+    {
+        let rail = LedgerTabRail(
+            width: bar.bounds.width, reversed: bar.effectiveUserInterfaceLayoutDirection == .rightToLeft)
+        let lens = try XCTUnwrap(Self.find("native-bottom-bar-lens", in: bar))
+        let stats = try XCTUnwrap(Self.find("native-bottom-bar-stats", in: bar) as? UIButton)
+        let add = try XCTUnwrap(Self.find("native-bottom-bar-add", in: bar) as? UIButton)
+        XCTAssertEqual(stats.menu?.children.map { $0.title }, ["统计", "AI 助手"])
+        XCTAssertFalse(stats.showsMenuAsPrimaryAction)
+        XCTAssertEqual(add.menu?.children.map { $0.title }, ["添加支出", "添加收入"])
+        XCTAssertTrue(add.showsMenuAsPrimaryAction)
+        let pan = try XCTUnwrap(bar.gestureRecognizers?.compactMap { $0 as? UIPanGestureRecognizer }.first)
+        XCTAssertTrue(pan.isEnabled && pan.cancelsTouchesInView)
+        let home = CGPoint(x: rail.center(.home), y: 32)
+        let hit = try XCTUnwrap(window.hitTest(bar.convert(home, to: window), with: nil))
+        XCTAssertTrue(hit.isDescendant(of: bar))
+        XCTAssertEqual(lens.center.x, home.x, accuracy: 0.5)
+        bar.track(.began, at: home, velocity: 250)
+        let first = CGPoint(x: home.x + (rail.center(.stats) - home.x) * 0.73, y: 32)
+        bar.track(.changed, at: first, velocity: 840)
+        try await record("96-底栏拖向统计", window, model)
+        XCTAssertEqual(lens.center.x, first.x, accuracy: 0.5)
+        XCTAssertEqual(model.tab, .home)
+        let second = CGPoint(x: rail.center(.ledgers), y: 32)
+        bar.track(.changed, at: CGPoint(x: bar.bounds.midX, y: 32), velocity: 540)
+        bar.track(.changed, at: second, velocity: 380)
+        try await record("97-底栏滑过加号", window, model)
+        XCTAssertEqual(lens.center.x, second.x, accuracy: 0.5)
+        XCTAssertEqual(model.tab, .home)
+        XCTAssertNil(model.overlay)
+        bar.track(.cancelled, at: second, velocity: 0)
+        try await settle(window)
+        XCTAssertEqual(lens.center.x, home.x, accuracy: 0.5)
+        XCTAssertEqual(model.tab, .home)
     }
 
     @MainActor private static func find(_ id: String, in view: UIView) -> UIView? {

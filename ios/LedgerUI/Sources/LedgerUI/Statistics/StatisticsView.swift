@@ -24,6 +24,7 @@ struct StatisticsView: View {
                                 book: book, income: report.income, expense: report.expense,
                                 thirdLabel: "结余", third: report.balance, thirdColor: accent
                             )
+                            .modifier(PeriodSwipe(model: model))
                             .padding(.bottom, 24)
                             StatsChartCard(model: model, book: book, report: report)
                                 .padding(.bottom, 24)

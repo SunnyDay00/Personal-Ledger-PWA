@@ -9,6 +9,8 @@ struct HomeView: View {
     let safe: EdgeInsets
     @State private var menu = false
     @State private var highlight: String?
+    @State private var savedHighlight: String?
+    @Namespace private var filterSelection
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     @Environment(\.colorScheme) private var scheme
@@ -22,7 +24,8 @@ struct HomeView: View {
                     ScrollView {
                         LazyVStack(spacing: 0) {
                             periodPicker.padding(.bottom, 16)
-                            cards.padding(.bottom, timeline.budget == nil ? 8 : 12)
+                            cards.modifier(PeriodSwipe(model: model)).padding(
+                                .bottom, timeline.budget == nil ? 8 : 12)
                             if let budget = timeline.budget { budgetCard(budget).padding(.bottom, 12) }
                             filters.padding(.bottom, 4)
                             if timeline.sections.isEmpty {
@@ -35,9 +38,10 @@ struct HomeView: View {
                             ForEach(timeline.sections) { section in
                                 HomeDay(
                                     model: model, selection: $selection, book: book, section: section,
-                                    highlight: highlight
+                                    highlight: savedHighlight ?? highlight
                                 )
                                 .padding(.bottom, 16)
+                                .transition(.opacity)
                             }
                         }
                         .padding(.horizontal, 16)
@@ -45,6 +49,21 @@ struct HomeView: View {
                         .padding(.bottom, safe.bottom + 96)
                     }
                     .scrollIndicators(.hidden)
+                    .animation(reduceMotion ? nil : .smooth(duration: 0.23), value: model.query.type)
+                    .animation(reduceMotion ? nil : .smooth(duration: 0.23), value: model.query.amount)
+                    .animation(reduceMotion ? nil : .smooth(duration: 0.23), value: model.query.newest)
+                    .animation(reduceMotion ? nil : .smooth(duration: 0.20), value: timeline.interval)
+                    .task(id: model.savedEntry?.token) {
+                        // A successful edit should not scroll the user away from the current list.
+                        guard let saved = model.savedEntry, saved.created.duration(to: .now) < .seconds(1) else {
+                            return
+                        }
+                        savedHighlight = nil
+                        do { try await Task.sleep(for: .milliseconds(170)) } catch { return }
+                        withAnimation(reduceMotion ? nil : .smooth(duration: 0.16)) { savedHighlight = saved.id }
+                        do { try await Task.sleep(for: .milliseconds(850)) } catch { return }
+                        withAnimation(reduceMotion ? nil : .smooth(duration: 0.36)) { savedHighlight = nil }
+                    }
                     .task(id: model.jumpToken) {
                         guard let target = model.consumeJump(),
                             let group = timeline.sections.first(where: {
@@ -71,7 +90,7 @@ struct HomeView: View {
     }
 
     private func change(_ block: (inout HomeQuery) -> Void) {
-        model.play(.tick)
+        model.play(.tick, haptic: .light)
         model.changeQuery(block)
     }
 
@@ -117,8 +136,10 @@ struct HomeView: View {
                     }
                     .frame(minHeight: 15).foregroundStyle(Color.negative).padding(.top, 8)
                     .opacity(pulsing ? 0.5 : 1)
-                    .onAppear {
-                        if !reduceMotion {
+                    .onChange(of: reduceMotion, initial: true) { _, reduced in
+                        if reduced {
+                            pulsing = false
+                        } else {
                             withAnimation(.easeInOut(duration: 1).repeatForever(autoreverses: true)) {
                                 pulsing = true
                             }
@@ -146,6 +167,7 @@ struct HomeView: View {
                 typeButton(.expense, book.expenseLabel)
             }
             .padding(2).background(Color.segment, in: RoundedRectangle(cornerRadius: 8))
+            .animation(reduceMotion ? nil : LedgerMotion.selection, value: query.type)
             Spacer(minLength: 0)
             HStack(spacing: 8) {
                 orderButton(query.amount.label, query.amount.icon, active: query.amount != .off) {
@@ -164,7 +186,7 @@ struct HomeView: View {
     }
 
     private func typeButton(_ type: LedgerEntryType?, _ label: String) -> some View {
-        ledgerSegment(label, selected: model.query.type == type, compact: true) {
+        ledgerSegment(label, selected: model.query.type == type, compact: true, namespace: filterSelection) {
             selection.ids.removeAll()
             change { $0.type = type }
         }
@@ -190,6 +212,8 @@ struct LedgerPeriodPicker: View {
     let model: LedgerHomeModel
     let title: String
     let feedback: Bool
+    @Namespace private var periodSelection
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     private func change(_ block: (inout HomeQuery) -> Void) {
         if feedback { model.play(.tick) }
@@ -200,38 +224,55 @@ struct LedgerPeriodPicker: View {
         VStack(spacing: 12) {
             HStack(spacing: 0) {
                 Button {
-                    change { $0.move(-1) }
+                    model.stepPeriod(-1)
                 } label: {
                     LedgerIcon("ChevronLeft", 20).padding(4)
                 }
-                .accessibilityLabel("上一周期")
+                .buttonStyle(LedgerPressStyle(scale: 0.85)).accessibilityLabel("上一周期")
                 Spacer()
                 Text(title).font(.system(size: 14, weight: .medium)).monospacedDigit()
                     .foregroundStyle(Color.ink)
+                    .contentTransition(
+                        reduceMotion ? .identity : .numericText(value: model.date.timeIntervalSinceReferenceDate)
+                    )
+                    .animation(reduceMotion ? nil : .smooth(duration: 0.25), value: title)
+                    .accessibilityAdjustableAction { direction in
+                        switch direction {
+                        case .increment: model.stepPeriod(1)
+                        case .decrement: model.stepPeriod(-1)
+                        @unknown default: break
+                        }
+                    }
                 Spacer()
                 Button {
-                    change { $0.move(1) }
+                    model.stepPeriod(1)
                 } label: {
                     LedgerIcon("ChevronRight", 20).padding(4)
                 }
-                .accessibilityLabel("下一周期")
+                .buttonStyle(LedgerPressStyle(scale: 0.85)).accessibilityLabel("下一周期")
             }
             .foregroundStyle(Color.secondaryInk).padding(.horizontal, 8)
             HStack(spacing: 0) {
                 ForEach([Period.week, .month, .year], id: \.rawValue) { period in
                     let title = period == .week ? "周" : (period == .month ? "月" : "年")
-                    ledgerSegment(title, selected: model.period == period, compact: false) {
+                    ledgerSegment(
+                        title, selected: model.period == period, compact: false, namespace: periodSelection
+                    ) {
                         change { $0.period = period }
                     }
                 }
             }
             .padding(2).background(Color.segment, in: RoundedRectangle(cornerRadius: 8))
+            .animation(reduceMotion ? nil : LedgerMotion.selection, value: model.period)
         }
+        .modifier(PeriodSwipe(model: model))
     }
 
 }
 
-@MainActor private func ledgerSegment(_ title: String, selected: Bool, compact: Bool, action: @escaping () -> Void)
+@MainActor private func ledgerSegment(
+    _ title: String, selected: Bool, compact: Bool, namespace: Namespace.ID, action: @escaping () -> Void
+)
     -> some View
 {
     Button(action: action) {
@@ -241,12 +282,15 @@ struct LedgerPeriodPicker: View {
             .frame(minWidth: compact ? 36 : 0, maxWidth: compact ? 36 : .infinity)
             .frame(height: compact ? 19 : 24)
             .background {
-                if selected { RoundedRectangle(cornerRadius: 6).fill(Color.active).smallShadow() }
+                if selected {
+                    RoundedRectangle(cornerRadius: 6).fill(Color.active).smallShadow().matchedGeometryEffect(
+                        id: "selection", in: namespace)
+                }
             }
             .contentShape(Rectangle())
     }
     .accessibilityAddTraits(selected ? .isSelected : [])
-    .animation(.easeInOut(duration: 0.15), value: selected)
+
 }
 
 struct LedgerSummaryCards: View {

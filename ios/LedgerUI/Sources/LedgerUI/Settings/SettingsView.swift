@@ -5,6 +5,9 @@ struct SettingsView: View {
     let model: LedgerHomeModel
     @Bindable var state: SettingsModel
     let safe: EdgeInsets
+    @Namespace private var settingsZoom
+    @State private var openedRow: SettingsDestination?
+    @Environment(\.accessibilityReduceMotion) private var reduced
     private var subpage: SettingsDestination? {
         switch state.destination {
         case .security, .ai, .ledgers, .categories, .autoRecords, .storage, .history, .theme, .layout, .shortcuts,
@@ -42,7 +45,12 @@ struct SettingsView: View {
         NavigationStack(path: navigation) {
             page(nil)
                 .navigationDestination(for: SettingsDestination.self) { destination in
-                    page(destination)
+                    if openedRow == destination && !reduced {
+                        page(destination).navigationTransition(
+                            .zoom(sourceID: destination.rawValue, in: settingsZoom))
+                    } else {
+                        page(destination)
+                    }
                 }
         }
         // Present from the visible settings container even if the export row
@@ -290,7 +298,12 @@ struct SettingsView: View {
         -> some View
     {
         Button {
-            if let destination { state.navigate(destination) } else { model.overlay = .syncLog }
+            if let destination {
+                openedRow = destination
+                state.navigate(destination)
+            } else {
+                model.overlay = .syncLog
+            }
         } label: {
             HStack(spacing: 8) {
                 label(icon, title).layoutPriority(1)
@@ -301,6 +314,8 @@ struct SettingsView: View {
                 LedgerIcon("ChevronRight", 16).foregroundStyle(Color.secondaryInk.opacity(0.5))
             }.padding(16).contentShape(Rectangle())
         }
+        .buttonStyle(LedgerPressStyle(scale: 0.985))
+        .matchedTransitionSource(id: destination?.rawValue ?? "syncLog", in: settingsZoom)
     }
     private func toggle(
         _ icon: String, _ title: String, _ on: Bool, _ caption: String = "", change: @escaping (Bool) -> Void
@@ -330,8 +345,7 @@ struct SettingsCloudButton: View {
                 }
                 if full { Text(indicator.label).lineLimit(1).font(.system(size: 14, weight: .medium)) }
             }.padding(full ? 12 : 8).frame(maxWidth: full ? .infinity : nil)
-                .background(full ? Color.disc : Color.panel.opacity(0.5)).background(.ultraThinMaterial)
-                .clipShape(RoundedRectangle(cornerRadius: full ? 12 : 18)).smallShadow()
+                .ledgerGlass(in: RoundedRectangle(cornerRadius: full ? 12 : 18))
                 .overlay(alignment: .topTrailing) {
                     if indicator.count > 0 {
                         Text(indicator.count > 9 ? "9+" : "\(indicator.count)").font(

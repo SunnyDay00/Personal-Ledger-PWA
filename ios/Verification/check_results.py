@@ -11,7 +11,7 @@ def expected_cases(root):
     source = (root / "LedgerUI/Tests/LedgerUITests/HomeReview.swift").read_text()
     hosted = len(re.findall(r'@MainActor func test\w+\(', source))
     labels = re.findall(r'try await (?:self\.)?record\("(\d+-[^"]+)"', source)
-    if [int(s.split("-")[0]) for s in labels] != list(range(1, 96)):
+    if [int(s.split("-")[0]) for s in labels] != list(range(1, 98)):
         raise ValueError("验收场景编号不连续")
     return swift + hosted, labels
 

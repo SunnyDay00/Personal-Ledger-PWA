@@ -9,6 +9,8 @@ struct EntryKeypad: View {
     let submit: () -> Void
     @Environment(\.colorScheme) private var scheme
     @State private var choosingDate = false
+    @GestureState private var pressedOperator: String?
+    @Environment(\.accessibilityReduceMotion) private var reduced
     private let calendar = Calendar(identifier: .gregorian)
     private var accent: Color { Color(uiColor: model.tint) }
     static let longPressSeconds = 0.45
@@ -62,6 +64,7 @@ struct EntryKeypad: View {
                     let day = calendar.date(byAdding: .day, value: offset, to: .now) ?? .now
                     let active = calendar.isDate(draft.date, inSameDayAs: day)
                     Button {
+                        if !active { model.play(.tick, haptic: .light) }
                         draft.date = calendar.date(byAdding: .day, value: offset, to: .now) ?? .now
                     } label: {
                         Text(offset == 0 ? "今天" : (offset == -1 ? "昨天" : "明天"))
@@ -69,6 +72,8 @@ struct EntryKeypad: View {
                             .foregroundStyle(active ? Color.white : .secondaryInk)
                             .background(active ? accent : Color.pair(0xe5e7eb, 0x27272a), in: Capsule())
                     }
+                    .buttonStyle(LedgerPressStyle())
+                    .animation(reduced ? nil : LedgerMotion.selection, value: active)
                     .accessibilityAddTraits(active ? .isSelected : [])
                 }
             }
@@ -93,7 +98,9 @@ struct EntryKeypad: View {
     private func press(_ key: String) {
         if draft.field != .amount && ["+", "-", "*", "/"].contains(key) { return }
         if key == "." && draft.field == .quantity && draft.cardCategory { return }
+        let before = (draft.amount.raw, draft.quantity, draft.fee)
         draft.press(key)
+        guard before != (draft.amount.raw, draft.quantity, draft.fee) else { return }
         model.play(key == "backspace" ? .delete : .click, haptic: .light)
     }
 
@@ -108,6 +115,8 @@ struct EntryKeypad: View {
 
     private func operation(_ short: String, _ glyph: String, _ long: String) -> some View {
         let hold = LongPressGesture(minimumDuration: Self.longPressSeconds, maximumDistance: 18)
+            .updating($pressedOperator) { _, current, _ in current = short }
+        let down = pressedOperator == short
         return Text(short)
             .frame(maxWidth: .infinity, maxHeight: .infinity)
             .background(Color.card)
@@ -115,6 +124,9 @@ struct EntryKeypad: View {
                 Text(glyph).font(.system(size: 12)).foregroundStyle(Color.secondaryInk)
                     .padding(.top, 8).padding(.trailing, 12)
             }
+            .overlay(Color.ink.opacity(down ? 0.08 : 0))
+            .scaleEffect(down && !reduced ? 0.95 : 1)
+            .animation(reduced ? nil : (down ? LedgerMotion.press : LedgerMotion.release), value: down)
             .contentShape(Rectangle())
             .gesture(
                 hold.exclusively(before: TapGesture()).onEnded { event in
@@ -140,7 +152,9 @@ struct EntryKeypad: View {
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
                 .background(scheme == .dark ? Color(0x7f1d1d).opacity(0.3) : Color(0xfee2e2))
                 .contentShape(Rectangle())
-        }.accessibilityLabel("删除")
+        }
+        .buttonRepeatBehavior(.enabled)
+        .accessibilityLabel("删除")
     }
 
     private var save: some View {
@@ -160,8 +174,17 @@ struct EntryKeypad: View {
 }
 
 private struct EntryKeyStyle: ButtonStyle {
+    @Environment(\.accessibilityReduceMotion) private var reduced
+
     func makeBody(configuration: Configuration) -> some View {
-        configuration.label.overlay(Color.ink.opacity(configuration.isPressed ? 0.08 : 0))
+        configuration.label
+            .overlay(Color.ink.opacity(configuration.isPressed ? 0.085 : 0))
+            .scaleEffect(configuration.isPressed && !reduced ? 0.95 : 1)
+            .animation(
+                reduced ? nil : (configuration.isPressed ? LedgerMotion.press : LedgerMotion.release),
+                value: configuration.isPressed
+            )
+            .contentShape(Rectangle())
     }
 }
 

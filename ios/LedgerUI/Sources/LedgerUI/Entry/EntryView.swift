@@ -6,6 +6,9 @@ import UIKit
 struct EntryView: View {
     let model: LedgerHomeModel
     @State private var draft: EntryDraft
+    @Namespace private var selectedType
+    @State private var confirmDiscard = false
+    @GestureState(resetTransaction: Transaction(animation: LedgerMotion.sheet)) private var pull: CGFloat = 0
     @State private var typing = false
     @State private var importing = false
     @State private var saving = false
@@ -41,6 +44,8 @@ struct EntryView: View {
             ZStack {
                 VStack(spacing: 0) {
                     header
+                        .contentShape(Rectangle())
+                        .simultaneousGesture(closeGesture)
                     ScrollView {
                         if draft.trading {
                             TradePanel(
@@ -55,8 +60,12 @@ struct EntryView: View {
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
                     .scrollIndicators(.hidden).scrollDismissesKeyboard(.interactively)
                     .background { Color.page.onTapGesture { stopTyping() } }
-                    if draft.selected != nil { bottom(height: height, safe: safe.bottom) }
+                    if draft.selected != nil {
+                        bottom(height: height, safe: safe.bottom)
+                            .transition(reduceMotion ? .opacity : .move(edge: .bottom).combined(with: .opacity))
+                    }
                 }
+                .animation(reduceMotion ? nil : LedgerMotion.sheet, value: draft.categoryID == nil)
                 .background(Color.page.ignoresSafeArea())
                 .ignoresSafeArea(.container, edges: .bottom)
                 .disabled(saving || draft.choosing || preview)
@@ -71,7 +80,20 @@ struct EntryView: View {
                 }
             }
         }
+        .offset(y: reduceMotion ? 0 : pull)
+        .background {
+            if pull > 0 && !reduceMotion {
+                Color.black.opacity(0.10).ignoresSafeArea().allowsHitTesting(false)
+            }
+        }
         .buttonStyle(.plain)
+        .confirmationDialog("放弃本次编辑？", isPresented: $confirmDiscard, titleVisibility: .visible) {
+            Button("放弃编辑", role: .destructive) {
+                guard !busy else { return }
+                model.overlay = nil
+            }
+            Button("继续编辑", role: .cancel) {}
+        }
         .task { await loadExistingPhotos() }
         .task(id: draft.currency) { await loadRateIfNeeded() }
         .onChange(of: draft.choosing) { _, value in if value { stopTyping() } }
@@ -95,6 +117,36 @@ struct EntryView: View {
         }
     }
 
+    // A pull starts on the header only. Lists, category grids and photo strips
+    // retain their own gestures. Never discard a populated draft by swiping.
+    private var canPull: Bool {
+        !busy && !preview && !draft.choosing && !confirmDiscard && notice == nil && confirmPhoto == nil
+    }
+
+    private var closeGesture: some Gesture {
+        DragGesture(minimumDistance: 12, coordinateSpace: .global)
+            .updating($pull) { value, distance, _ in
+                let translation = value.translation
+                guard canPull, !reduceMotion, translation.height > abs(translation.width) * 1.6 else { return }
+                let y = translation.height
+                distance = 340 * y / (340 + y)
+            }
+            .onEnded { value in
+                guard canPull,
+                    LedgerMotion.shouldClose(value.translation, predicted: value.predictedEndTranslation)
+                else { return }
+                if typing || allocationFocus != nil {
+                    stopTyping()
+                } else if draft.original != nil || draft.categoryID != nil || draft.amount.raw != "0"
+                    || !draft.note.isEmpty || !draft.photos.isEmpty || model.entryPrefill != nil
+                {
+                    confirmDiscard = true
+                } else {
+                    model.overlay = nil
+                }
+            }
+    }
+
     private var header: some View {
         HStack {
             Button("取消") { model.overlay = nil }
@@ -105,6 +157,7 @@ struct EntryView: View {
                 segment(.income, draft.trading ? "卖出" : "收入")
             }
             .padding(2).background(Color.pair(0xe5e7eb, 0x27272a), in: RoundedRectangle(cornerRadius: 8))
+            .animation(reduceMotion ? nil : LedgerMotion.selection, value: draft.type)
             Spacer()
             Color.clear.frame(width: 40, height: 1)
         }
@@ -123,7 +176,10 @@ struct EntryView: View {
                 .foregroundStyle(active ? Color.ink : .secondaryInk)
                 .padding(.horizontal, 24).frame(height: 32)
                 .background {
-                    if active { RoundedRectangle(cornerRadius: 6).fill(Color.active).smallShadow() }
+                    if active {
+                        RoundedRectangle(cornerRadius: 6).fill(Color.active).smallShadow()
+                            .matchedGeometryEffect(id: "kind", in: selectedType)
+                    }
                 }
                 .contentShape(Rectangle())
         }
@@ -150,7 +206,7 @@ struct EntryView: View {
                 .opacity(hidden ? 0 : 1).clipped().allowsHitTesting(!hidden).accessibilityHidden(hidden)
         }
         .padding(.bottom, hidden && !typing && allocationFocus == nil ? safe : 0)
-        .animation(reduceMotion ? nil : .easeOut(duration: 0.3), value: hidden)
+        .animation(reduceMotion ? nil : LedgerMotion.sheet, value: hidden)
         .background(Color.card)
         .clipShape(UnevenRoundedRectangle(topLeadingRadius: 24, topTrailingRadius: 24))
         .shadow(color: .black.opacity(0.10), radius: 10, y: -5)

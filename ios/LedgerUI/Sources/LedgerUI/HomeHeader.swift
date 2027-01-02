@@ -44,6 +44,9 @@ struct HomeHeader: View {
         let controls: CGFloat = selection.active ? 28 : 28 + 3 * (12 + 36)
         return min(120, max(0, width - 32 - 44 - controls - 4))
     }
+    @Environment(\.accessibilityReduceMotion) private var reduced
+    @Environment(\.accessibilityReduceTransparency) private var solid
+    @Namespace private var tools
     @State private var loginNotice = false
     private var accent: Color { Color(uiColor: model.tint) }
 
@@ -51,55 +54,63 @@ struct HomeHeader: View {
         HStack(spacing: 0) {
             Button {
                 if !statistics { model.play(.click, haptic: .light) }
-                withAnimation(.easeOut(duration: 0.2)) { menu.toggle() }
+                menu.toggle()
             } label: {
                 HStack(spacing: 8) {
                     Text(book.name).font(.system(size: 14, weight: .bold))
                         .lineLimit(1).frame(maxWidth: nameLimit, alignment: .leading).fixedSize(
                             horizontal: true, vertical: false)
                     LedgerIcon("ChevronDown", 12).foregroundStyle(Color.secondaryInk)
+                        .rotationEffect(.degrees(menu && !reduced ? 180 : 0))
                 }
                 .padding(.horizontal, 12).frame(height: 32)
-                .background(Color.panel.opacity(0.5)).background(.ultraThinMaterial)
-                .clipShape(Capsule()).smallShadow()
+                .ledgerGlass(in: Capsule())
             }
             Spacer(minLength: 4)
-            HStack(spacing: 12) {
-                if !statistics {
-                    Button(selection.active ? "完成" : "选择") {
-                        menu = false
-                        selection = HomeSelection(active: !selection.active)
+            GlassEffectContainer(spacing: 8) {
+                HStack(spacing: 12) {
+                    if !statistics {
+                        Button(selection.active ? "完成" : "选择") {
+                            menu = false
+                            selection = HomeSelection(active: !selection.active)
+                        }
+                        .font(.system(size: 14, weight: .medium)).foregroundStyle(accent)
+                        if !selection.active {
+                            Button {
+                                menu = false
+                                model.overlay = .budget
+                            } label: {
+                                disc("PieChart", color: accent).glassEffectID("budget", in: tools)
+                            }.accessibilityLabel("预算")
+                            Button {
+                                menu = false
+                                model.overlay = .search
+                            } label: {
+                                disc("Search", color: .ink).glassEffectID("search", in: tools)
+                            }.accessibilityLabel("搜索")
+                        }
                     }
-                    .font(.system(size: 14, weight: .medium)).foregroundStyle(accent)
-                    if !selection.active {
-                        Button {
-                            menu = false
-                            model.overlay = .budget
-                        } label: {
-                            disc("PieChart", color: accent)
-                        }.accessibilityLabel("预算")
-                        Button {
-                            menu = false
-                            model.overlay = .search
-                        } label: {
-                            disc("Search", color: .ink)
-                        }.accessibilityLabel("搜索")
+                    if statistics || !selection.active {
+                        cloud
                     }
                 }
-                if statistics || !selection.active {
-                    cloud
-                }
+                .fixedSize()
             }
-            .fixedSize()
         }
         .padding(.horizontal, 16).frame(height: 56)
         .overlay { if statistics { Text("统计").font(.system(size: 16, weight: .semibold)) } }
         .padding(.top, top)
-        .background(Color.page.opacity(0.8)).background(.ultraThinMaterial)
+        .background(Color.page.opacity(solid ? 1 : 0.84)).background(.ultraThinMaterial)
         .overlay(alignment: .bottom) { Color.ink.opacity(0.05).frame(height: 1) }
         .overlay(alignment: .topLeading) {
-            if menu { dropdown.offset(x: 16, y: top + 52).transition(.opacity) }
+            if menu {
+                dropdown.offset(x: 16, y: top + 52)
+                    .transition(
+                        reduced ? .opacity : .scale(scale: 0.91, anchor: .topLeading).combined(with: .opacity))
+            }
         }
+        .animation(reduced ? nil : LedgerMotion.selection, value: menu)
+        .animation(reduced ? nil : LedgerMotion.selection, value: selection.active)
         .alert("请先在“设置 > 云同步与备份”登录账号。", isPresented: $loginNotice) {
             Button("确定", role: .cancel) {}
         }
@@ -107,8 +118,7 @@ struct HomeHeader: View {
 
     private func disc(_ icon: String, color: Color) -> some View {
         LedgerIcon(icon, 20).foregroundStyle(color).padding(8)
-            .background(Color.panel.opacity(0.5)).background(.ultraThinMaterial)
-            .clipShape(Circle()).smallShadow()
+            .ledgerGlass(in: Circle())
     }
 
     private var cloud: some View {
@@ -119,11 +129,13 @@ struct HomeHeader: View {
         } label: {
             Group {
                 if status.icon == "RefreshCw" {
-                    disc(status.icon, color: status.color).ledgerActivityRotation()
+                    LedgerIcon(status.icon, 20).foregroundStyle(status.color).ledgerActivityRotation()
+                        .padding(8).ledgerGlass(in: Circle())
                 } else {
                     disc(status.icon, color: status.color)
                 }
             }
+            .glassEffectID("sync", in: tools)
             .overlay(alignment: .topTrailing) {
                 if status.count > 0 {
                     Text(status.count > 9 ? "9+" : "\(status.count)")
@@ -158,8 +170,6 @@ struct HomeHeader: View {
             }
         }
         .frame(width: 192).fixedSize(horizontal: false, vertical: true)
-        .background(Color.panel).clipShape(RoundedRectangle(cornerRadius: 12))
-        .overlay(RoundedRectangle(cornerRadius: 12).strokeBorder(Color.pair(0xf3f4f6, 0x3f3f46)))
-        .shadow(color: .black.opacity(0.12), radius: 13, y: 10)
+        .ledgerGlass(in: RoundedRectangle(cornerRadius: 12), interactive: false)
     }
 }

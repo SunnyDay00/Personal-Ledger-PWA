@@ -7,6 +7,7 @@ struct EntryCategories: View {
     let accent: Color
     let bottom: CGFloat
     let select: (Fields) -> Void
+    @Environment(\.accessibilityReduceMotion) private var reduced
 
     var body: some View {
         let sections = draft.sections
@@ -43,7 +44,8 @@ struct EntryCategories: View {
                     Spacer(minLength: 0)
                     Text(selected.map { "已选 " + ($0["name"]?.string ?? "") } ?? "\(group.members.count) 个分类")
                         .font(.system(size: 12)).foregroundStyle(Color.secondaryInk)
-                    LedgerIcon(open ? "ChevronUp" : "ChevronDown", 16).foregroundStyle(Color.secondaryInk)
+                    LedgerIcon("ChevronDown", 16).foregroundStyle(Color.secondaryInk)
+                        .rotationEffect(.degrees(open ? 180 : 0))
                 }
                 .lineLimit(1).frame(minHeight: 20).padding(12).contentShape(Rectangle())
             }
@@ -53,6 +55,7 @@ struct EntryCategories: View {
                 grid(group.members, grouped: true).padding(12)
             }
         }
+        .animation(reduced ? nil : LedgerMotion.selection, value: open)
         .padding(1).background(Color.card, in: shape)
         .overlay(shape.strokeBorder(selected == nil ? Color.border : accent.opacity(0.3)))
     }
@@ -82,8 +85,9 @@ struct EntryCategories: View {
                             .foregroundStyle(chosen ? accent : color)
                             .lineLimit(1).frame(maxWidth: .infinity).frame(height: 15)
                     }
-                    .animation(.easeInOut(duration: 0.2), value: chosen)
+                    .animation(reduced ? nil : LedgerMotion.selection, value: chosen)
                 }
+                .buttonStyle(LedgerPressStyle(scale: 0.92))
                 .accessibilityAddTraits(chosen ? .isSelected : [])
             }
         }

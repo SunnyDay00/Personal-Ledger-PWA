@@ -12,16 +12,20 @@ struct HomeDay: View {
     var body: some View {
         VStack(spacing: 8) {
             if let date = section.day { heading(date) }
-            VStack(spacing: 0) {
+            // A value-sorted period can put every transaction into a single section.
+            LazyVStack(spacing: 0) {
                 ForEach(section.rows, id: \.recordID) { item in
                     BillRow(
                         model: model, selection: $selection, book: book, row: item,
                         showDate: section.day == nil, highlighted: highlight == item.recordID
                     )
-                    .id(item.recordID)
-                    if item.recordID != section.rows.last?.recordID {
-                        Color.disc.opacity(scheme == .dark ? 0.5 : 1).frame(height: 1)
+                    .padding(.bottom, item.recordID == section.rows.last?.recordID ? 0 : 1)
+                    .overlay(alignment: .bottom) {
+                        if item.recordID != section.rows.last?.recordID {
+                            Color.disc.opacity(scheme == .dark ? 0.5 : 1).frame(height: 1)
+                        }
                     }
+                    .id(item.recordID)
                 }
             }
             .padding(1).background(Color.card.opacity(0.8)).background(.ultraThinMaterial)
@@ -61,6 +65,7 @@ private struct BillRow: View {
     let row: Fields
     let showDate: Bool
     let highlighted: Bool
+    @Environment(\.accessibilityReduceMotion) private var reduced
 
     private var id: String { row.recordID }
     private var selected: Bool { selection.ids.contains(id) }
@@ -118,7 +123,13 @@ private struct BillRow: View {
                 Circle().fill(selected ? accent : Color.clear)
                     .overlay(Circle().strokeBorder(selected ? accent : Color.unchecked))
                     .frame(width: 20, height: 20)
-                    .overlay { if selected { LedgerIcon("Check", 12).foregroundStyle(.white) } }
+                    .overlay {
+                        if selected {
+                            LedgerIcon("Check", 12).foregroundStyle(.white).transition(
+                                .scale(scale: 0.55).combined(with: .opacity))
+                        }
+                    }
+                    .animation(reduced ? nil : LedgerMotion.selection, value: selected)
                     .allowsHitTesting(false)
             }
             LedgerIcon(category?["icon"]?.string ?? "Circle", 16).foregroundStyle(accent)
@@ -148,12 +159,14 @@ private struct BillRow: View {
             Button {
                 if selection.active {
                     selection.toggle(id)
+                    model.play(.tick, haptic: .light)
                 } else {
                     model.overlay = .edit(row)
                 }
             } label: {
                 Rectangle().fill(highlighted ? accent.opacity(0.10) : Color.clear).contentShape(Rectangle())
             }
+            .buttonStyle(BillPressStyle(tint: accent))
             .accessibilityLabel(name + " " + book.money(amount) + " " + annotation)
             .accessibilityAddTraits(selected ? .isSelected : [])
         }
@@ -202,5 +215,16 @@ private struct BillRow: View {
         guard let value else { return "-" }
         let sign = value > 0 ? "+" : (value < 0 ? "-" : "")
         return sign + book.money(abs(value), symbol: false)
+    }
+}
+
+private struct BillPressStyle: ButtonStyle {
+    let tint: Color
+    @Environment(\.accessibilityReduceMotion) private var reduced
+    func makeBody(configuration: Configuration) -> some View {
+        configuration.label.background(tint.opacity(configuration.isPressed ? 0.09 : 0))
+            .animation(
+                reduced ? nil : .smooth(duration: configuration.isPressed ? 0.065 : 0.18),
+                value: configuration.isPressed)
     }
 }

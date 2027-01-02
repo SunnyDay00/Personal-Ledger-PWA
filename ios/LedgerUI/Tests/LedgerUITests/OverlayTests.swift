@@ -1,6 +1,7 @@
 import Foundation
 import LedgerCore
 import Testing
+import UIKit
 
 @testable import LedgerUI
 
@@ -130,4 +131,90 @@ private func rowsForSearch() -> HomeInput {
     #expect(model.input?.queued == 1)
     let data = try await model.attachment("review-icon")
     #expect(data == source.icon)
+}
+
+@Test func motionRequiresIntentAndDistance() {
+    let zero = CGSize.zero
+    #expect(LedgerMotion.periodStep(CGSize(width: -69, height: 8), predicted: zero) == 1)
+    #expect(LedgerMotion.periodStep(CGSize(width: 34, height: 3), predicted: CGSize(width: 115, height: 5)) == -1)
+    #expect(
+        LedgerMotion.periodStep(CGSize(width: 34, height: 3), predicted: CGSize(width: -140, height: 5)) == nil)
+    #expect(LedgerMotion.periodStep(CGSize(width: 82, height: -80), predicted: zero) == nil)
+    #expect(LedgerMotion.periodStep(CGSize(width: 10, height: 1), predicted: CGSize(width: 300, height: 0)) == nil)
+    #expect(LedgerMotion.shouldClose(CGSize(width: 6, height: 118), predicted: zero))
+    #expect(LedgerMotion.shouldClose(CGSize(width: 0, height: 52), predicted: CGSize(width: 0, height: 220)))
+    #expect(!LedgerMotion.shouldClose(CGSize(width: 0, height: 42), predicted: CGSize(width: 0, height: 220)))
+    #expect(!LedgerMotion.shouldClose(CGSize(width: 130, height: 109), predicted: zero))
+    #expect(!LedgerMotion.shouldClose(CGSize(width: 2, height: -155), predicted: zero))
+}
+
+@Test func bottomBarTargetsRespectSafeWidthAndLayoutDirection() {
+    for width: CGFloat in [288, 361, 440] {
+        for reversed in [false, true] {
+            let rail = LedgerTabRail(width: width, reversed: reversed)
+            let slots: [LedgerTab?] = [.home, .stats, nil, .ledgers, .settings]
+            for (index, tab) in slots.enumerated() {
+                let x = 8 + (CGFloat(reversed ? 4 - index : index) + 0.5) * (width - 16) / 5
+                if let tab { #expect(abs(rail.center(tab) - x) < 0.01) }
+                #expect(rail.target(CGPoint(x: x, y: 30)) == tab)
+            }
+            #expect(rail.target(CGPoint(x: width + 30, y: 32)) == nil)
+            #expect(rail.target(CGPoint(x: 30, y: -50)) == nil)
+            #expect(rail.target(CGPoint(x: 30, y: 110)) == nil)
+        }
+    }
+}
+
+@Test @MainActor func bottomBarOnlyCommitsAValidDropOnce() throws {
+    var actions: [String] = []
+    let bar = NativeBottomBarView { event in
+        if let type = event["type"] as? String {
+            actions.append(event["tab"] as? String ?? type)
+        }
+    }
+    let rail = LedgerTabRail(width: 361, reversed: false)
+    bar.semanticContentAttribute = .forceLeftToRight
+    bar.frame = CGRect(x: 0, y: 0, width: rail.width, height: 64)
+    let options = NativeBottomBarOptions(
+        selectedTab: "home", statsMode: "stats", trading: false, themeMode: "light", tintColor: .systemBlue)
+    bar.update(options)
+    bar.layoutIfNeeded()
+    let material = try #require(bar.subviews.compactMap { $0 as? UIVisualEffectView }.first)
+    let lens = try #require(
+        material.contentView.subviews.first { $0.accessibilityIdentifier == "native-bottom-bar-lens" })
+    let home = CGPoint(x: rail.center(.home), y: 32)
+    let stats = CGPoint(x: rail.center(.stats), y: 32)
+    let add = CGPoint(x: rail.width / 2, y: 32)
+    let settings = CGPoint(x: rail.center(.settings), y: 32)
+    let away = CGPoint(x: stats.x, y: -90)
+    for end in [home, add, away] {
+        bar.track(.began, at: home, velocity: 320)
+        bar.track(.changed, at: stats, velocity: 210)
+        bar.track(.changed, at: stats, velocity: 0)
+        #expect(actions == ["scrub"])
+        bar.track(.ended, at: end, velocity: 0)
+        #expect(actions == ["scrub"])
+        #expect(lens.center == home)
+        actions.removeAll()
+    }
+    for phase in [UIGestureRecognizer.State.cancelled, .failed] {
+        bar.track(.began, at: home, velocity: 240)
+        bar.track(.changed, at: stats, velocity: 170)
+        bar.track(phase, at: stats, velocity: 0)
+        bar.track(.ended, at: stats, velocity: 0)
+        #expect(lens.center == home)
+        #expect(actions == ["scrub"])
+        actions.removeAll()
+    }
+    bar.track(.began, at: home, velocity: 120)
+    bar.track(.changed, at: stats, velocity: 250)
+    bar.track(.changed, at: add, velocity: 500)
+    bar.update(options)
+    #expect(lens.center == add)
+    bar.track(.changed, at: settings, velocity: 70)
+    #expect(actions == ["scrub", "scrub"])
+    bar.track(.ended, at: settings, velocity: 0)
+    bar.track(.ended, at: settings, velocity: 0)
+    #expect(lens.center == settings)
+    #expect(actions == ["scrub", "scrub", "settings"])
 }

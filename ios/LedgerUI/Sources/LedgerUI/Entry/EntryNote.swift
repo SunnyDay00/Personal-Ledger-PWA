@@ -13,6 +13,7 @@ struct EntryNote: View {
     let paste: ([Data]) -> Void
     let activate: () -> Void
     let toggle: () -> Void
+    @Environment(\.accessibilityReduceMotion) private var reduced
 
     var body: some View {
         VStack(spacing: 0) {
@@ -37,9 +38,9 @@ struct EntryNote: View {
                             typing ? accent.opacity(0.2) : .clear, lineWidth: 2))
                     amountField(width: geo.size.width)
                     Button(action: toggle) {
-                        LedgerIcon(hidden ? "ChevronUp" : "ChevronDown", 20).foregroundStyle(Color.secondaryInk)
-                            .frame(width: 36, height: 36).background(Color.disc, in: Circle())
-                            .overlay(Circle().strokeBorder(Color.border))
+                        LedgerIcon("ChevronDown", 20).foregroundStyle(Color.secondaryInk)
+                            .rotationEffect(.degrees(hidden ? 180 : 0))
+                            .frame(width: 36, height: 36).ledgerGlass(in: Circle())
                     }
                     .accessibilityLabel(hidden ? "展开小键盘" : "收起小键盘")
                 }
@@ -89,6 +90,14 @@ struct EntryNote: View {
                     }
                     Text(amount).font(.system(size: size, weight: .bold)).tracking(-0.5)
                         .minimumScaleFactor(0.65).frame(height: size)
+                        .contentTransition(
+                            reduced || draft.amount.isFormula
+                                ? .identity
+                                : .numericText(
+                                    value: Double(draft.amount.raw) ?? 0)
+                        )
+                        .animation(
+                            reduced || draft.amount.isFormula ? nil : .smooth(duration: 0.14), value: amount)
                 }
                 if draft.amount.isFormula, let total = try? draft.amount.result() {
                     Text("= " + EntryDraft.formatted(total)).font(.system(size: 11))

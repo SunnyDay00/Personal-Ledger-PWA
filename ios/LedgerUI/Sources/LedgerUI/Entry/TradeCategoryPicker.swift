@@ -67,6 +67,6 @@ struct TradeCategoryPicker: View {
             .foregroundStyle(disabled ? Color.secondaryInk : accent)
             .multilineTextAlignment(.leading)
             .padding(12).background(bg, in: shape).overlay(shape.strokeBorder(selected ? accent : Color.border))
-        }.disabled(disabled).opacity(disabled ? 0.6 : 1)
+        }.buttonStyle(LedgerPressStyle(scale: 0.97)).disabled(disabled).opacity(disabled ? 0.6 : 1)
     }
 }

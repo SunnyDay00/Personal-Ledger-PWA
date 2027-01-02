@@ -47,6 +47,7 @@ public struct LedgerSyncStatus: Sendable {
         overlay = nil
         routes = HomeRoutes()
         jumpID = nil
+        savedEntry = nil
         undoRows = []
         undoToken = nil
         query = HomeQuery()
@@ -148,14 +149,25 @@ public struct LedgerSyncStatus: Sendable {
         try await database.entryRate(currency: code, force: force)
     }
 
+    struct SavedEntry {
+        let id: String
+        let token = UUID()
+        let created = ContinuousClock.now
+    }
+    private(set) var savedEntry: SavedEntry?
+
     func saveFromEntry(_ request: EntrySave) async throws {
         guard !saving else { throw LedgerFailure.busy }
         saving = true
         defer { saving = false }
         try await database.saveEntry(request, at: Date.now.ms)
         play(.success, haptic: .success)
+        let fromHome = tab == .home && !routes.searchCovered
         overlay = nil
         await refresh()
+        if fromHome && tab == .home && currentLedgerID == request.fields["ledgerId"]?.string {
+            savedEntry = SavedEntry(id: request.id)
+        }
     }
 
     @ObservationIgnored private var budgetWrite: Task<Void, Never>?
@@ -261,6 +273,12 @@ public struct LedgerSyncStatus: Sendable {
         book = next
         query = request
         timeline = projection
+    }
+
+    func stepPeriod(_ step: Int) {
+        guard step == 1 || step == -1 else { return }
+        changeQuery { $0.move(step) }
+        play(.tick, haptic: .light)
     }
 
     func changeQuery(_ change: (inout HomeQuery) -> Void) {
