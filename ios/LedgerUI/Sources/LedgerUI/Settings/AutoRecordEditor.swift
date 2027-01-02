@@ -22,7 +22,7 @@ struct AutoRecordEditor: View {
 
     private var editor: some View {
         let shape = RoundedRectangle(cornerRadius: 24)
-        ZStack {
+        return ZStack {
             Color.black.opacity(0.3).background(.ultraThinMaterial).ignoresSafeArea()
             VStack(spacing: 0) {
                 header
