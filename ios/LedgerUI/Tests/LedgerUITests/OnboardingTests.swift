@@ -13,7 +13,6 @@ import Testing
     _ run: @MainActor (LedgerDatabase, LedgerHomeModel, URL) async throws -> Void
 ) async throws {
     let folder = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
-    defer { try? FileManager.default.removeItem(at: folder) }
     let db = try LedgerDatabase(directory: folder, testKey: SymmetricKey(size: .bits256), transfer: send)
     try await db.prepareConfirmedNewInstallation()
     let home = LedgerHomeModel(database: db)
@@ -78,7 +77,6 @@ func firstRunFixture() -> Data {
 
 @Test @MainActor func pendingUpgradeCannotBeReplacedWithAnEmptyGuest() async throws {
     let folder = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
-    defer { try? FileManager.default.removeItem(at: folder) }
     let db = try LedgerDatabase(directory: folder, testKey: SymmetricKey(size: .bits256))
     let report = try await db.stage(from: HomeReviewSource())
     do {

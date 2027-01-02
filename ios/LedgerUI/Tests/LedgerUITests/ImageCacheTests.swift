@@ -9,7 +9,6 @@ import Testing
     pending: Bool = true, _ body: @MainActor (LedgerDatabase, Data) async throws -> Void
 ) async throws {
     let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
-    defer { try? FileManager.default.removeItem(at: directory) }
     let db = try LedgerDatabase(
         directory: directory, testKey: SymmetricKey(size: .bits256),
         transfer: { _ in

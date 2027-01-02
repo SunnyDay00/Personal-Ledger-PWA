@@ -132,7 +132,6 @@ final class HomeReview: XCTestCase {
     @MainActor func testHomeAndOverlaysOnDevice() async throws {
         let scene = try await Self.frontScene()
         let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
-        defer { try? FileManager.default.removeItem(at: directory) }
         let source = try HomeReviewSource(pendingIcon: true)
         let model = try await source.makeModel(directory: directory)
         let shell = LedgerShell(model: model, publishShortcuts: false)
@@ -261,7 +260,9 @@ final class HomeReview: XCTestCase {
         try await record("21-账本管理", window, model)
         model.ledgerDraft = LedgerDraft(expanded: true, name: "家庭账本")
         try await record("22-内联新建账本", window, model)
+        window.endEditing(true)
         model.ledgerDraft = LedgerDraft()
+        try await settle(window)
         XCTAssertTrue(model.switchBook("life"))
         window.overrideUserInterfaceStyle = .dark
         try await record("23-切换账本深色", window, model)
@@ -280,7 +281,6 @@ final class HomeReview: XCTestCase {
     @MainActor func testAssistantOfflineOnDevice() async throws {
         let scene = try await Self.frontScene()
         let folder = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
-        defer { try? FileManager.default.removeItem(at: folder) }
         let model = try await HomeReviewSource(assistant: true).makeModel(directory: folder)
         model.syncStatus.online = false
         model.selectAssistant(true)
@@ -438,7 +438,9 @@ final class HomeReview: XCTestCase {
         page.draft.schedule.kind = .weekly
         page.draft.schedule.weekdays = [1, 3, 5]
         try await record("52-每周多选记录规则", window, model)
+        window.endEditing(true)
         await page.apply(.save(page.draft))
+        try await settle(window)
         let rule = try XCTUnwrap(page.list.rows.first?.rule)
         XCTAssertFalse(page.presenting)
         XCTAssertEqual(page.list.enabled, 1)
@@ -490,7 +492,6 @@ final class HomeReview: XCTestCase {
     @MainActor func testOperationHistoryOnDevice() async throws {
         let scene = try await Self.frontScene()
         let folder = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
-        defer { try? FileManager.default.removeItem(at: folder) }
         let model = try await HomeReviewSource(operations: reviewOperations()).makeModel(directory: folder)
         model.syncStatus.online = false
         model.select(.settings)
@@ -587,7 +588,9 @@ final class HomeReview: XCTestCase {
         XCTAssertEqual(model.entryTarget, "trade")
         try await record("76-桌面快捷操作进入卖出", window, model)
         model.overlay = nil
+        try await settle(window)
         model.settingsDestination = nil
+        try await settle(window)
     }
 
     @MainActor func testMissingShortcutOnDevice() async throws {
@@ -627,6 +630,7 @@ final class HomeReview: XCTestCase {
         await state.finishJob()
         try await record("80-调试模式刷新确认", window, model)
         let activation = try XCTUnwrap(state.confirmation)
+        try await dismissPrompt(window, state)
         state.confirm(activation)
         try await record("81-本机调试悬浮入口", window, model)
         state.diagnostics.showing = true
@@ -642,9 +646,9 @@ final class HomeReview: XCTestCase {
         try await Task.sleep(for: .milliseconds(500))
         state.confirmation = .fullExport(scope)
         try await record("84-完整导出敏感信息确认", window, model)
-        state.confirmation = nil
-        try await Task.sleep(for: .milliseconds(500))
+        try await dismissPrompt(window, state)
         state.requestReset()
+        XCTAssertNotNil(state.confirmation)
         try await record("85-退出重置未同步数据警告", window, model)
         state.confirmation = nil
         XCTAssertNil(state.jsonShare)
@@ -708,8 +712,27 @@ final class HomeReview: XCTestCase {
         return nil
     }
 
+    // Model-driven reviews do not tap a UIAlertAction. Finish the system dismissal
+    // before asking the same host to present another confirmation.
+    @MainActor private func dismissPrompt(_ window: UIWindow, _ state: SettingsModel) async throws {
+        state.confirmation = nil
+        try await settle(window)
+        if let alert = window.rootViewController?.presentedViewController as? UIAlertController {
+            alert.dismiss(animated: false)
+            try await settle(window)
+        }
+        XCTAssertNil(window.rootViewController?.presentedViewController)
+    }
+
+    @MainActor private func settle(_ window: UIWindow) async throws {
+        try await Task.sleep(for: .milliseconds(100))
+        window.layoutIfNeeded()
+        CATransaction.flush()
+        try await Task.sleep(for: .milliseconds(800))
+    }
+
     @MainActor private func record(_ name: String, _ window: UIWindow, _ model: LedgerHomeModel) async throws {
-        try await Task.sleep(for: .milliseconds(650))
+        try await settle(window)
         window.layoutIfNeeded()
         XCTAssertNil(model.errorMessage)
         let renderer = UIGraphicsImageRenderer(bounds: window.bounds)

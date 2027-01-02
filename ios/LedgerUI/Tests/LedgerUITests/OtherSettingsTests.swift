@@ -11,7 +11,6 @@ private let exportTime: Int64 = 1_791_691_200_000
     _ test: @MainActor (LedgerDatabase) async throws -> Void
 ) async throws {
     let folder = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
-    defer { try? FileManager.default.removeItem(at: folder) }
     let db = try LedgerDatabase(
         directory: folder, testKey: SymmetricKey(size: .bits256),
         transfer: { _ in

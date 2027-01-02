@@ -10,7 +10,6 @@ private let csvTime: Int64 = 1_791_691_200_000
 @MainActor private func withBooks(_ body: @MainActor (LedgerDatabase, HomeInput) async throws -> Void) async throws
 {
     let folder = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
-    defer { try? FileManager.default.removeItem(at: folder) }
     let db = try LedgerDatabase(
         directory: folder, testKey: SymmetricKey(size: .bits256),
         transfer: { _ in
@@ -201,32 +200,27 @@ private let csvTime: Int64 = 1_791_691_200_000
     try await withBooks { db, before in
         let source = try #require(before.books.first { $0.recordID == "trade" })
         let category: Fields = ["name": .string("点卡"), "tradeItemType": .string("cardKey")]
-        var rows = before.rows.filter { $0["ledgerId"] == .string("trade") }
-        for i in rows.indices {
-            if rows[i].recordID == "buy" {
-                rows[i]["tradeKeys"] = .array([
-                    .object(["id": .string("one"), "value": .string("SAMPLE-A")]),
-                    .object(["id": .string("two"), "value": .string("SAMPLE-B")]),
+        var buy = try #require(before.rows.first { $0.recordID == "buy" })
+        let sale = try #require(before.rows.first { $0.recordID == "sale" })
+        #expect(buy["ledgerId"] == source["id"] && sale["ledgerId"] == source["id"])
+        buy["tradeKeys"] = .array([
+            .object(["id": .string("one"), "value": .string("SAMPLE-A")]),
+            .object(["id": .string("two"), "value": .string("SAMPLE-B")]),
+        ])
+        func csv(soldValue: String) throws -> Data {
+            var sold = sale
+            sold["tradeKeyAllocations"] = .array([
+                .object([
+                    "buyTransactionId": .string("buy"), "keyId": .string("two"), "value": .string(soldValue),
                 ])
-            } else {
-                rows[i]["tradeKeyAllocations"] = .array([
-                    .object([
-                        "buyTransactionId": .string("buy"), "keyId": .string("two"), "value": .string("SAMPLE-B"),
-                    ])
-                ])
-            }
+            ])
+            return try BackupCSV.encode([sold, buy], categories: ["goods": category], books: ["trade": source])
         }
-        let csv = try BackupCSV.encode(rows, categories: ["goods": category], books: ["trade": source])
+        let valid = try csv(soldValue: "SAMPLE-B")
+        let invalid = try csv(soldValue: "WRONG")
         let id = try await db.createLedger(name: "卡密", kind: .trading, currency: "CNY", at: csvTime)
         let created = try await db.homeInput()
         let target = try #require(created.selectedBook)
-        let index = try #require(rows.firstIndex { $0.recordID == "sale" })
-        rows[index]["tradeKeyAllocations"] = .array([
-            .object([
-                "buyTransactionId": .string("buy"), "keyId": .string("two"), "value": .string("WRONG"),
-            ])
-        ])
-        let invalid = try BackupCSV.encode(rows, categories: ["goods": category], books: ["trade": source])
         do {
             _ = try await db.importLedgerCSV(invalid, into: target, at: csvTime + 1)
             Issue.record("卡密值与买入批次不一致，不应入库")
@@ -234,7 +228,7 @@ private let csvTime: Int64 = 1_791_691_200_000
         let rolledBack = try await db.homeInput()
         #expect(rolledBack.rows == created.rows && rolledBack.categories == created.categories)
         #expect(rolledBack.queued == created.queued)
-        let result = try await db.importLedgerCSV(csv, into: target, at: csvTime + 2)
+        let result = try await db.importLedgerCSV(valid, into: target, at: csvTime + 2)
         #expect(result.added == 2 && result.categories == 1)
         let after = try await db.homeInput()
         let copies = after.rows.filter { $0["ledgerId"] == .string(id) }

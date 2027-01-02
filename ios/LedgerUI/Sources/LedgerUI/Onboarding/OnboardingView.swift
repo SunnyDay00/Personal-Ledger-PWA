@@ -68,6 +68,8 @@ struct OnboardingView: View {
             .disabled(state.busy)
             .background(Color.page)
         }
+        // NavigationStack installs a new safe area. The original header already uses safe.top.
+        .ignoresSafeArea(.container, edges: .vertical)
         .toolbar(.hidden, for: .navigationBar)
     }
 

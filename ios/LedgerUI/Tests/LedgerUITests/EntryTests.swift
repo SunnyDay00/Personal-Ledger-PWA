@@ -24,7 +24,6 @@ import Testing
 
 @Test @MainActor func groupedEntryAndReturnToSearch() async throws {
     let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
-    defer { try? FileManager.default.removeItem(at: directory) }
     let source = try HomeReviewSource()
     let model = try await source.makeModel(directory: directory)
     var input = try #require(model.input)
@@ -68,7 +67,6 @@ import Testing
 
 @Test @MainActor func imageWriteRollbackAndExplicitRemoval() async throws {
     let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
-    defer { try? FileManager.default.removeItem(at: directory) }
     let source = try HomeReviewSource()
     let db = try LedgerDatabase(directory: directory, testKey: SymmetricKey(size: .bits256))
     let report = try await db.stage(from: source)
@@ -111,7 +109,6 @@ import Testing
 
 @Test @MainActor func saleKeepsCostAndBookedRate() async throws {
     let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
-    defer { try? FileManager.default.removeItem(at: directory) }
     let model = try await HomeReviewSource().makeModel(directory: directory)
     let input = try #require(model.input)
     let sale = try #require(input.rows.first { $0.recordID == "sale" })

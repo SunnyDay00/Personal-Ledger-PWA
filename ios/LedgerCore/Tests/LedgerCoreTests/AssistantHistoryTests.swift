@@ -83,7 +83,6 @@ import Testing
 
 @Test @MainActor func restoreLegacyAssistantAndKeepDeviceSelection() async throws {
     let folder = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
-    defer { try? FileManager.default.removeItem(at: folder) }
     let key = SymmetricKey(size: .bits256)
     let db = try await HistorySource().open(folder, key: key)
     let loaded = try await db.assistantHistory(.restore, ledgerID: "life", at: 100)
@@ -107,7 +106,6 @@ import Testing
 
 @Test @MainActor func replyRetryAndCancellationAreLocal() async throws {
     let folder = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
-    defer { try? FileManager.default.removeItem(at: folder) }
     let db = try await HistorySource().open(folder, key: SymmetricKey(size: .bits256))
     let fresh = try await db.assistantHistory(.new, ledgerID: "life", at: 100)
     #expect(fresh.active.title == "新对话" && fresh.messages.isEmpty)
@@ -141,7 +139,6 @@ import Testing
 
 @Test @MainActor func removingHistoryIsAtomicAndDoesNotRestoreDeletedConversations() async throws {
     let folder = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
-    defer { try? FileManager.default.removeItem(at: folder) }
     let db = try await HistorySource().open(folder, key: SymmetricKey(size: .bits256))
     let history = try await db.assistantHistory(.restore, ledgerID: "life", at: 90)
     let turn = try await db.beginAssistantTurn(.question("上月收入"), in: history, at: 100)

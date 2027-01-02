@@ -23,7 +23,6 @@ import UIKit
 
 @MainActor private func withUnopenedLedger(_ body: @MainActor (LedgerDatabase) async throws -> Void) async throws {
     let folder = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
-    defer { try? FileManager.default.removeItem(at: folder) }
     let db = try LedgerDatabase(
         directory: folder, testKey: SymmetricKey(size: .bits256),
         transfer: { _ in
@@ -146,10 +145,13 @@ import UIKit
             Issue.record("未能打开已核对账本")
             return
         }
+        // A raw non-ASCII category makes URL(string:) re-escape the existing %25 in note.
+        // Exercise the actual two-layer URL received by UIApplication.
         let url = try #require(
             URL(
-                string:
-                    "personalledger://add?ledger_id=trade&type=income&category=商品&amount=3e2&note=%25E5%258D%2596")
+                string: "personalledger://add?ledger_id=trade&type=income&category=%E5%95%86%E5%93%81"
+                    + "&amount=3e2&note=%25E5%258D%2596",
+                encodingInvalidCharacters: false)
         )
         #expect(launch.open(url))
         let request = try #require(home.routes.entry)
@@ -159,7 +161,9 @@ import UIKit
             input: input, current: target, type: request.type,
             clipboardImage: home.entryClipboard, prefill: home.entryPrefill)
         #expect(draft.trading && draft.categoryID == "goods" && !draft.choosing && draft.type == .income)
-        #expect(draft.note == "卖" && draft.amount.raw == "300" && draft.photos.first?.bytes == bytes)
+        #expect(draft.note == "卖")
+        #expect(draft.amount.raw == "300")
+        #expect(draft.photos.first?.bytes == bytes)
         #expect(home.currentLedgerID == "life")
         home.overlay = nil
         #expect(launch.open(UIApplicationShortcutItem(type: "add_transaction", localizedTitle: "记一笔")))

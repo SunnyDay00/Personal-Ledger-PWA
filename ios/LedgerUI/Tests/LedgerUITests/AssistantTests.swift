@@ -143,7 +143,6 @@ import Testing
 
 @Test @MainActor func assistantRequiresConsentAndRespectsOfflineMode() async throws {
     let dir = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
-    defer { try? FileManager.default.removeItem(at: dir) }
     let model = try await HomeReviewSource(assistant: true).makeModel(directory: dir)
     model.selectAssistant(true)
     await model.chat.reload()

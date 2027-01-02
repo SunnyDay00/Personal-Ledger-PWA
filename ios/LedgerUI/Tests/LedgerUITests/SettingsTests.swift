@@ -102,7 +102,6 @@ private actor SettingsServer {
     _ body: @MainActor (LedgerDatabase, SettingsServer) async throws -> Void
 ) async throws {
     let folder = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
-    defer { try? FileManager.default.removeItem(at: folder) }
     let server = SettingsServer(mode)
     let database = try LedgerDatabase(
         directory: folder, testKey: SymmetricKey(size: .bits256), transfer: { try await server.receive($0) })

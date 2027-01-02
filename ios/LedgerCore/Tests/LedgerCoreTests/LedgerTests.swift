@@ -53,7 +53,6 @@ import Testing
 
 @Test @MainActor func interruptionAndActivation() async throws {
     let folder = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
-    defer { try? FileManager.default.removeItem(at: folder) }
     let key = SymmetricKey(size: .bits256)
     let db = try LedgerDatabase(directory: folder, testKey: key)
     let fixture = Fixture()
@@ -167,7 +166,6 @@ import Testing
 
 @Test @MainActor func navigationAndGuardedUndo() async throws {
     let folder = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
-    defer { try? FileManager.default.removeItem(at: folder) }
     let db = try LedgerDatabase(directory: folder, testKey: SymmetricKey(size: .bits256))
     let report = try await db.stage(from: Fixture())
     try await db.activate(report)
@@ -217,7 +215,6 @@ import Testing
 
 @Test @MainActor func historyAndLocalImagesDoNotScheduleAccountWork() async throws {
     let folder = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
-    defer { try? FileManager.default.removeItem(at: folder) }
     let key = SymmetricKey(size: .bits256)
     let db = try LedgerDatabase(directory: folder, testKey: key)
     let report = try await db.stage(from: Fixture())

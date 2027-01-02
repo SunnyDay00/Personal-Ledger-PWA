@@ -113,7 +113,6 @@ private func rowsForSearch() -> HomeInput {
 
 @Test @MainActor func closeAndReopenKeepsLatestEdits() async throws {
     let folder = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
-    defer { try? FileManager.default.removeItem(at: folder) }
     let source = try HomeReviewSource()
     let model = try await source.makeModel(directory: folder)
     model.overlay = .budget

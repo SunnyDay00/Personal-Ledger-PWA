@@ -174,7 +174,6 @@ private func snapshot(_ book: HomeBook, _ period: Period = .month, day: Int64 = 
 
 @Test @MainActor func statsModelDetailOverlayAndJump() async throws {
     let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
-    defer { try? FileManager.default.removeItem(at: directory) }
     let source = try HomeReviewSource()
     let model = try await source.makeModel(directory: directory)
     model.select(.stats)

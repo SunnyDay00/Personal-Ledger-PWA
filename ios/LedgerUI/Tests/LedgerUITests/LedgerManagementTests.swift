@@ -54,7 +54,6 @@ private let changeTime: Int64 = 1_800_000_000_000
 
 @Test @MainActor func ledgerCreationSeedsCategoriesAndRestoresSelection() async throws {
     let folder = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
-    defer { try? FileManager.default.removeItem(at: folder) }
     let key = SymmetricKey(size: .bits256)
     let db = try await managementDatabase(folder, key: key)
     let before = try await db.homeInput()
@@ -93,7 +92,6 @@ private let changeTime: Int64 = 1_800_000_000_000
 
 @Test @MainActor func ledgerRemovalProtectsSelectionAndPreservesAttachments() async throws {
     let folder = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
-    defer { try? FileManager.default.removeItem(at: folder) }
     let db = try await managementDatabase(folder, key: SymmetricKey(size: .bits256))
     let input = try await db.homeInput()
     let life = try #require(input.books.first { $0.recordID == "life" })
@@ -135,7 +133,6 @@ private let changeTime: Int64 = 1_800_000_000_000
 
 @Test @MainActor func ledgerRemovalRechecksRowsAtConfirmation() async throws {
     let folder = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
-    defer { try? FileManager.default.removeItem(at: folder) }
     let db = try await managementDatabase(folder, key: SymmetricKey(size: .bits256))
     let input = try await db.homeInput()
     let trade = try #require(input.books.first { $0.recordID == "trade" })
@@ -157,7 +154,6 @@ private let changeTime: Int64 = 1_800_000_000_000
 
 @Test @MainActor func ledgerFormAndSwitchKeepTheCurrentTab() async throws {
     let folder = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
-    defer { try? FileManager.default.removeItem(at: folder) }
     let model = try await HomeReviewSource().makeModel(directory: folder)
     model.select(.ledgers)
     model.ledgerDraft = LedgerDraft(expanded: true, name: " \n")
