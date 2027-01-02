@@ -38,7 +38,7 @@ struct Inventory: Codable, Equatable, Sendable {
 
 struct SourceRecord: Codable, Sendable, Equatable {
     let id: String
-    let value: Fields
+    var value: Fields
     var bytes: Int?
     var mime: String?
 }
