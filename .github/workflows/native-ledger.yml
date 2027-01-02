@@ -14,12 +14,12 @@ concurrency:
 
 jobs:
   native:
-    if: github.ref == 'refs/heads/codex/ios-26-native-parity' && (github.event_name == 'workflow_dispatch' || contains(github.event.head_commit.message, '【原生验收】'))
+    if: github.ref == 'refs/heads/codex/ios-26-native-parity' && (github.event_name == 'workflow_dispatch' || contains(github.event.head_commit.message, '【原生验收】') || contains(github.event.head_commit.message, '【模拟器验收】'))
     strategy:
       fail-fast: false
       matrix:
-        check: [simulator, device]
-    runs-on: macos-26
+        check: ${{ fromJSON(contains(github.event.head_commit.message, '【模拟器验收】') && '["simulator"]' || '["simulator","device"]') }}
+    runs-on: ${{ contains(github.event.head_commit.message, '【模拟器验收】') && 'macos-15' || 'macos-26' }}
     timeout-minutes: 40
     steps:
       - uses: actions/checkout@v6

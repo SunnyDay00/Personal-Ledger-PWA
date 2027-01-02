@@ -221,6 +221,7 @@ test("Only the iOS app and its review scheme are built on the native branch", ()
     }
     assert.match(native, /branches: \[codex\/ios-26-native-parity\]/);
     assert.match(native, /xcode-version: '26'/);
+    assert.ok(native.includes("【模拟器验收】") && native.includes('["simulator"]') && native.includes('["simulator","device"]'));
     const device = read("Verification/device.sh");
     const simulator = read("Verification/simulator.sh");
     assert.doesNotMatch(native + device + simulator, /\bnpm\b|npx|pod install|gradlew|cap sync|\.xcworkspace/);
