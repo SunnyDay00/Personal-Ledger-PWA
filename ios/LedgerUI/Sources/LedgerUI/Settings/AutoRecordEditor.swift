@@ -4,6 +4,46 @@ import SwiftUI
 
 struct AutoRecordEditor: View {
     @Bindable var state: AutoRecordModel
+    let model: LedgerHomeModel
+    let accent: Color
+    @Environment(\.accessibilityReduceMotion) private var reduced
+
+    var body: some View {
+        // Keep this presentation anchor mounted for the lifetime of the settings page.
+        Color.clear.frame(width: 0, height: 0)
+            .fullScreenCover(
+                isPresented: Binding(
+                    get: { state.presenting },
+                    set: { if !$0 && state.presenting { state.dismiss() } }
+                )
+            ) {
+                GeometryReader { geometry in
+                    AutoRecordForm(state: state, accent: accent, safe: geometry.safeAreaInsets)
+                        .ignoresSafeArea(.container, edges: .vertical)
+                }
+                .presentationBackground(.clear)
+                .interactiveDismissDisabled()
+                .buttonStyle(.plain)
+                .foregroundStyle(Color.ink)
+                .tint(accent)
+                .alert(
+                    model.errorMessage ?? "",
+                    isPresented: Binding(
+                        get: { state.presenting && model.errorMessage != nil },
+                        set: { if !$0 { model.errorMessage = nil } }
+                    )
+                ) { Button("确定") { model.errorMessage = nil } }
+            }
+            .transaction { transaction in
+                if reduced || model.settings["enableAnimations"]?.flag != true {
+                    transaction.disablesAnimations = true
+                }
+            }
+    }
+}
+
+private struct AutoRecordForm: View {
+    @Bindable var state: AutoRecordModel
     let accent: Color
     let safe: EdgeInsets
     private var basic: Bool { state.step == .basic }
@@ -12,15 +52,7 @@ struct AutoRecordEditor: View {
     private let panel = Color.pair(0xf2f2f7, 0x09090b)
     private let rounded = RoundedRectangle(cornerRadius: 12)
 
-    // Observe dismissal here, independently of the parent geometry and the
-    // ledger refresh that follows a successful asynchronous save.
     var body: some View {
-        if state.presenting {
-            editor.transition(.opacity)
-        }
-    }
-
-    private var editor: some View {
         let shape = RoundedRectangle(cornerRadius: 24)
         return ZStack {
             Color.black.opacity(0.3).background(.ultraThinMaterial).ignoresSafeArea()

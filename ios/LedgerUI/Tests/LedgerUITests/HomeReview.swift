@@ -740,7 +740,7 @@ final class HomeReview: XCTestCase {
         let image = renderer.image { _ in
             XCTAssertTrue(window.drawHierarchy(in: window.bounds, afterScreenUpdates: true))
         }
-        if name.hasPrefix("53-") || name.hasPrefix("54-") {
+        if ["51", "52", "53", "54"].contains(String(name.prefix(2))) {
             // These light-mode list screens must no longer have the editor's
             // full-screen dimming layer. Check the rendered top inset, not just the model.
             let raster = try XCTUnwrap(image.cgImage)
@@ -752,7 +752,11 @@ final class HomeReview: XCTestCase {
                     space: CGColorSpaceCreateDeviceGray(), bitmapInfo: CGImageAlphaInfo.none.rawValue))
             sample.draw(swatch, in: CGRect(x: 0, y: 0, width: 1, height: 1))
             let luminance = try XCTUnwrap(sample.data).load(as: UInt8.self)
-            XCTAssertGreaterThan(luminance, 210, "自动记录编辑器仍遮挡列表，场景 " + name)
+            if name.hasPrefix("51-") || name.hasPrefix("52-") {
+                XCTAssertLessThan(luminance, 210, "自动记录表单没有显示，场景 " + name)
+            } else {
+                XCTAssertGreaterThan(luminance, 210, "自动记录编辑器仍遮挡列表，场景 " + name)
+            }
         }
         let file = XCTAttachment(data: try XCTUnwrap(image.pngData()), uniformTypeIdentifier: "public.png")
         file.name = name

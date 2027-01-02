@@ -45,6 +45,21 @@ struct SettingsView: View {
                     page(destination)
                 }
         }
+        // Present from the visible settings container even if the export row
+        // has scrolled off screen before the system lays out its popover.
+        .confirmationDialog(
+            "导出数据 (JSON)",
+            isPresented: Binding(
+                get: { state.exportOptions != nil }, set: { if !$0 { state.exportOptions = nil } }),
+            titleVisibility: .visible, presenting: state.exportOptions
+        ) { scope in
+            Button("移除凭据后导出（默认）") { state.start(.export(.standard, scope)) }
+                .keyboardShortcut(.defaultAction)
+            Button("完整导出（含凭据）", role: .destructive) { state.confirmation = .fullExport(scope) }
+            Button("取消", role: .cancel) {}
+        } message: { _ in
+            Text("默认移除登录凭据、WebDAV 配置和 API 密钥。两种文件都包含账目、备注和已有商品卡密，不含图片原件和 AI 对话。")
+        }
         .sheet(item: $state.jsonShare) { file in LedgerActivitySheet(file: file) }
         .alert(item: $state.confirmation) { request in
             let message = request.message.map { Text($0) }
@@ -209,19 +224,6 @@ struct SettingsView: View {
         group("其他") {
             row("Download", "导出数据 (JSON)", "", .export)
                 .disabled(state.busy || model.saving)
-                .confirmationDialog(
-                    "导出数据 (JSON)",
-                    isPresented: Binding(
-                        get: { state.exportOptions != nil }, set: { if !$0 { state.exportOptions = nil } }),
-                    titleVisibility: .visible, presenting: state.exportOptions
-                ) { scope in
-                    Button("移除凭据后导出（默认）") { state.start(.export(.standard, scope)) }
-                        .keyboardShortcut(.defaultAction)
-                    Button("完整导出（含凭据）", role: .destructive) { state.confirmation = .fullExport(scope) }
-                    Button("取消", role: .cancel) {}
-                } message: { _ in
-                    Text("默认移除登录凭据、WebDAV 配置和 API 密钥。两种文件都包含账目、备注和已有商品卡密，不含图片原件和 AI 对话。")
-                }
             separator
             toggle("Terminal", "调试模式", model.settings["debugMode"]?.flag == true) {
                 state.start(.debug($0))

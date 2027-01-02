@@ -57,8 +57,7 @@ public struct LedgerShell: View {
                         .ignoresSafeArea(.container, edges: .vertical).zIndex(5)
                 }
                 if model.tab == .settings, let state = model.preferences.autoRecords {
-                    AutoRecordEditor(state: state, accent: Color(uiColor: model.tint), safe: safe)
-                        .ignoresSafeArea(.container, edges: .vertical).zIndex(5)
+                    AutoRecordEditor(state: state, model: model, accent: Color(uiColor: model.tint))
                 }
                 if model.tab == .settings, let state = model.preferences.shortcuts, state.presenting {
                     ShortcutEditor(state: state, accent: Color(uiColor: model.tint))
@@ -105,7 +104,7 @@ public struct LedgerShell: View {
         .alert(
             model.errorMessage ?? "",
             isPresented: Binding(
-                get: { model.errorMessage != nil },
+                get: { model.errorMessage != nil && model.preferences.autoRecords?.presenting != true },
                 set: { if !$0 { model.errorMessage = nil } })
         ) {
             Button("确定") { model.errorMessage = nil }

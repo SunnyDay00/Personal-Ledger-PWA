@@ -1,7 +1,6 @@
 import Foundation
 import LedgerCore
 import Observation
-import SwiftUI
 
 struct AutoRecordList {
     struct Row: Identifiable {
@@ -61,9 +60,6 @@ struct AutoRecordList {
         } ?? []
     }
     var disabled: Bool { busy || home?.saving == true }
-    private var animation: Animation? {
-        home?.settings["enableAnimations"]?.flag == true ? .easeOut(duration: 0.2) : nil
-    }
 
     func open(_ rule: AutoRecordRule? = nil, at date: Date = .now) {
         guard !closed, !disabled, let home else { return }
@@ -77,7 +73,7 @@ struct AutoRecordList {
             selectLedger(ledger.recordID)
         }
         step = .basic
-        withAnimation(animation) { presenting = true }
+        presenting = true
     }
 
     func selectLedger(_ key: String) {
@@ -107,7 +103,7 @@ struct AutoRecordList {
     func back() { step = .basic }
     func dismiss() {
         guard !busy else { return }
-        withAnimation(animation) { presenting = false }
+        presenting = false
     }
 
     func apply(_ change: AutoRecordChange) async {

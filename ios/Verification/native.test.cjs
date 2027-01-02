@@ -202,7 +202,8 @@ test("Native navigation owns the subpages and tab transitions leave the glass ba
     assert.match(shell, /accessibilityReduceMotion/);
     ordered(shell, "keyboardWillShowNotification", "keyboardVisible = true", "keyboardDidHideNotification", "keyboardVisible = false");
     assert.match(shell, /model.routes.hidesBar .*\|\| keyboardVisible/);
-    assert.match(ui("Settings/AutoRecordEditor"), /if state.presenting \{/);
+    ordered(ui("Settings/AutoRecordEditor"), ".fullScreenCover", "get: { state.presenting }", "state.dismiss()", "AutoRecordForm(", ".presentationBackground(.clear)");
+    assert.match(ui("Settings/AutoRecordEditor"), /state.presenting && model.errorMessage != nil/);
     assert.match(shell, /transaction.disablesAnimations = true/);
     for (const name of ["HomeView", "Statistics/StatisticsView"]) {
         assert.doesNotMatch(ui(name), /appeared \? 0 : viewport.size.height/);
