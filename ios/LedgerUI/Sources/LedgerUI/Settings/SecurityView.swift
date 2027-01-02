@@ -101,7 +101,7 @@ struct SecurityView: View {
                     ForEach(SessionPeriod.allCases, id: \.self) { period in Text(period.label).tag(period) }
                 }.labelsHidden().tint(Color.ink).disabled(state.busy)
             }
-            hint("从设置成功时开始计时（一周 7 天、一个月 30 天、一年 365 天）。退出时会清空本机数据并重置，离线或后台到期后，在再次打开时执行。")
+            hint("从设置成功时开始计时（一周 7 天、一个月 30 天、一年 365 天）。到期时若有待同步数据，账本将锁定保留，需原账号重新登录。否则清空本机数据。后台到期后，下次打开时执行。")
         }
         LazyVGrid(columns: columns, alignment: .leading, spacing: 12) {
             number("自动同步延时（秒）", $state.timing.delay)

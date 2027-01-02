@@ -46,6 +46,17 @@ public actor LedgerDatabase {
     }
 
     func activeID() throws -> String {
+        let id = try currentDataset()
+        if try storage.scalar(
+            "SELECT 1 FROM records WHERE dataset=? AND collection='devicePreferences' AND record_id=?",
+            [.text(id), .text(Self.sessionLock)]) != nil
+        {
+            throw LedgerFailure.reauthenticationRequired
+        }
+        return id
+    }
+
+    func currentDataset() throws -> String {
         guard let id = try storage.scalar("SELECT active FROM identity WHERE singleton=1") else {
             throw LedgerFailure.notActive
         }

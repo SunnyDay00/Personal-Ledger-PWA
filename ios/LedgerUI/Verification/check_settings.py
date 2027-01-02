@@ -66,7 +66,9 @@ class SettingsChecks(unittest.TestCase):
         self.assertIn("if pull.isEmpty", login)
         self.assertIn("CloudFormat.confirmed(sent[", sync)
         self.assertIn("first?.value == item", sync)
-        self.assertIn("acknowledged.count != queue.count", sync)
+        self.assertIn("acknowledged.count != sent.count", sync)
+        self.assertIn("report.verifiedConflicts(in: pull)", sync)
+        self.assertIn("try notePull(dataset", sync)
         self.assertNotIn("authSession", (core / "CloudFormat.swift").read_text())
         self.assertNotIn("URLSession", events)
 

@@ -2,7 +2,7 @@ import Foundation
 import WebKit
 
 public enum LedgerFailure: Error, Equatable, Sendable {
-    case unavailable, resetPending, sourceChanged, ambiguousSource, unsupportedFormat
+    case unavailable, reauthenticationRequired, resetPending, sourceChanged, ambiguousSource, unsupportedFormat
     case noConfirmedSource, incomplete, corrupt, insufficientSpace, notActive, busy
     case database(Int32)
     case keychain(Int32)

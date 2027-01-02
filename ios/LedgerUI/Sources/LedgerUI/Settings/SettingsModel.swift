@@ -8,6 +8,19 @@ public enum SettingsDestination: String, Hashable, Sendable {
     case export, debug, about
 }
 
+struct SyncRetry {
+    private(set) var after: Date?
+    private var nextDelay: TimeInterval = 3
+
+    mutating func failed(status: Int?, now: Date) {
+        let delay = status == 429 ? 60 : nextDelay
+        after = now.addingTimeInterval(delay)
+        nextDelay = min(60, delay * 2)
+    }
+
+    func ready(at now: Date) -> Bool { after.map { $0 <= now } ?? true }
+}
+
 struct BackupSchedule {
     private var last: Int64?
     private var interval = 0
@@ -63,7 +76,7 @@ struct BackupSchedule {
             case .reset: "确认要退出并清空本地数据吗？"
             case .fullExport: "确认完整导出？"
             case .refreshDebug: "开启调试模式需要刷新页面生效。立即刷新？"
-            case .period: "到期后将自动退出并清空本机数据，未同步数据会丢失，云端数据保留。确认设置？"
+            case .period: "到期自动退出。若有待同步数据，本机账本会锁定，需原账号重新登录。没有待同步数据时将清空本机数据，云端数据保留。确认设置？"
             case .backup(let action): action == .restore ? "确认从云端恢复？" : "确定将本地数据上传备份到云端？"
             }
         }
@@ -94,6 +107,8 @@ struct BackupSchedule {
     @ObservationIgnored private var schedule = BackupSchedule()
     @ObservationIgnored private var lastRevision: Int64?
     @ObservationIgnored private var sendAt: Date?
+    @ObservationIgnored private var firstPendingAt: Date?
+    @ObservationIgnored private var retry = SyncRetry()
     @ObservationIgnored private var checkAt = Date.distantPast
     @ObservationIgnored private var validationNeeded = true
     @ObservationIgnored private var nextAutomaticCheck = Date.distantPast
@@ -149,6 +164,9 @@ struct BackupSchedule {
         cacheCleanupAt = nil
         lastRevision = nil
         sendAt = nil
+        firstPendingAt = nil
+        checkAt = .distantPast
+        retry = SyncRetry()
         validationNeeded = true
     }
     func navigate(_ page: SettingsDestination?) {
@@ -363,9 +381,14 @@ struct BackupSchedule {
                     message = "连接成功"
                 case .sync:
                     home.syncStatus.syncing = true
+                    await finishSettingsWrites()
                     try await database.syncAccount(manual: true)
+                    retry = SyncRetry()
+                    sendAt = nil
+                    firstPendingAt = nil
                     home.syncStatus.error = nil
-                    message = "同步成功"
+                    let pending = try await database.rows(.syncQueue).count
+                    message = pending == 0 ? "同步成功" : "本次同步完成，另有 \(pending) 项新修改待同步"
                 case .timing:
                     try await database.saveSyncTiming(sync)
                     savedTiming = sync
@@ -420,7 +443,9 @@ struct BackupSchedule {
         monitor.start(queue: DispatchQueue(label: "ledger.sync.network"))
         defer { monitor.cancel() }
         for await online in stream {
+            let restored = online && home?.syncStatus.online == false
             home?.syncStatus.online = online
+            if restored { retry = SyncRetry() }
             if online {
                 validationNeeded = true
                 checkAt = .distantPast
@@ -499,6 +524,8 @@ struct BackupSchedule {
                 let latest = try await database.accountPreferences()
                 if latest.needsSetup { home.clearSession() } else { validationNeeded = false }
                 if account != latest { await home.refresh() }
+            } catch LedgerFailure.reauthenticationRequired {
+                await home.refresh()
             } catch {
                 checkAt = now.addingTimeInterval(10)
             }
@@ -522,15 +549,25 @@ struct BackupSchedule {
             await drafts()
             return
         }
-        guard account.username != nil, !validationNeeded else { return }
+        guard account.username != nil, !validationNeeded, retry.ready(at: now) else { return }
         let revision = home.input?.pendingRevision
         if revision != lastRevision {
             lastRevision = revision
-            sendAt = revision == nil ? nil : now.addingTimeInterval(Double(max(1, account.timing.delay)))
+            if revision == nil {
+                sendAt = nil
+                firstPendingAt = nil
+            } else {
+                let delay = Double(max(1, account.timing.delay))
+                let first = firstPendingAt ?? now
+                firstPendingAt = first
+                // Continued typing must not postpone an entire outbox indefinitely.
+                sendAt = min(now.addingTimeInterval(delay), first.addingTimeInterval(max(30, delay)))
+            }
         }
         let ready = sendAt.map { $0 <= now } ?? false
-        guard ready || (now >= checkAt && sendAt == nil) else { return }
+        guard ready || retry.after != nil || (now >= checkAt && sendAt == nil) else { return }
         sendAt = nil
+        firstPendingAt = nil
         let interval = active ? account.timing.foreground : account.timing.background
         checkAt = now.addingTimeInterval(Double(max(2, interval)))
         validating = true
@@ -539,15 +576,24 @@ struct BackupSchedule {
             home.syncStatus.syncing = false
         }
         do {
-            home.syncStatus.syncing = ready
-            let changed = try await database.syncAccount(manual: false, checkVersion: !ready)
+            let uploading = ready || (home.input?.queued ?? 0) > 0
+            home.syncStatus.syncing = uploading
+            let changed = try await database.syncAccount(manual: false, checkVersion: !uploading)
+            retry = SyncRetry()
             home.syncStatus.error = nil
             if changed {
                 await home.refresh()
                 await drafts()
             }
         } catch {
-            if (error as? TransferFailure)?.status == 401 { validationNeeded = true }
+            guard !Task.isCancelled else { return }
+            let status = (error as? TransferFailure)?.status
+            if status == 401 {
+                validationNeeded = true
+                checkAt = .distantPast
+            } else {
+                retry.failed(status: status, now: .now)
+            }
             home.syncStatus.error = (error as? TransferFailure)?.message ?? "请检查网络后重试"
             if !Task.isCancelled { await home.refresh() }
         }

@@ -109,7 +109,7 @@ public enum CloudFormat {
     public static func confirmed(_ queue: Fields, by response: Fields) -> Bool {
         confirmed(queue, by: receipts(response))
     }
-    struct Receipt: Hashable {
+    struct Receipt: Hashable, Sendable {
         let kind: String
         let id: String
         let revision: Int64
@@ -122,23 +122,31 @@ public enum CloudFormat {
     }
     /// Build the index once, including for a full first upload with thousands of rows.
     static func receipts(_ response: Fields) -> Set<Receipt> {
+        var result = Set<Receipt>()
+        forEachReceipt(response) { receipt, _, _ in result.insert(receipt) }
+        return result
+    }
+
+    static func forEachReceipt(
+        _ response: Fields, _ visit: (Receipt, Bool, Fields) -> Void
+    ) {
         let aliases = [
             "ledger": "ledger", "ledgers": "ledger", "category": "category", "categories": "category",
             "categoryGroup": "categoryGroup", "groups": "categoryGroup", "group": "categoryGroup",
             "transaction": "transaction", "transactions": "transaction", "settings": "settings",
             "setting": "settings",
         ]
-        var receipts = Set<Receipt>()
         for result in ["accepted", "superseded"] {
             let items = response[result]?.array ?? response["results"]?.object?[result]?.array ?? []
             for item in items {
                 guard let data = item.object, let name = data["entityType"]?.string,
                     let kind = aliases[name], let revision = data["updatedAt"]?.millis
                 else { continue }
-                guard let id = kind == "settings" ? "main" : data["id"]?.string else { continue }
-                receipts.insert(Receipt(kind: kind, id: id, revision: revision))
+                guard let id = data["id"]?.string ?? (kind == "settings" ? "main" : nil),
+                    !id.isEmpty, kind != "settings" || id == "main"
+                else { continue }
+                visit(Receipt(kind: kind, id: id, revision: revision), result == "superseded", data)
             }
         }
-        return receipts
     }
 }

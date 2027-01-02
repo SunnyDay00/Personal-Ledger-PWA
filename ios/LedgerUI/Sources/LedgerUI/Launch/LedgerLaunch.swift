@@ -126,8 +126,8 @@ import UIKit
     private func showHome(_ database: LedgerDatabase) async throws {
         let home = LedgerHomeModel(database: database)
         await home.refresh()
-        guard home.input != nil else { throw LedgerFailure.incomplete }
-        if home.onboarding != nil { pending = nil }
+        guard home.input != nil || home.reauthenticationRequired else { throw LedgerFailure.incomplete }
+        if home.onboarding != nil || home.reauthenticationRequired { pending = nil }
         phase = .ready(home)
         _ = deliver()
     }

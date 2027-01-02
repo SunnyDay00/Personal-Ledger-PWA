@@ -20,7 +20,9 @@ public struct LedgerShell: View {
             let safe = geometry.safeAreaInsets
             ZStack {
                 Color.page.ignoresSafeArea()
-                if model.input != nil {
+                if model.reauthenticationRequired {
+                    PendingAccountView(model: model)
+                } else if model.input != nil {
                     if let state = model.onboarding {
                         OnboardingView(state: state, safe: safe)
                             .ignoresSafeArea(.container, edges: .vertical)

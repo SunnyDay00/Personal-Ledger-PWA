@@ -5,7 +5,7 @@
 | 项目 | 配置 |
 | --- | --- |
 | 应用标识 | `com.personal.ledger.pwa` |
-| 版本 | 7.7.1，原生工程构建号 27，旧版构建号 23 |
+| 版本 | 7.7.1，原生工程构建号 28，旧版构建号 23 |
 | 系统入口 | `NativeApp/LedgerApplication.swift` 与 `NativeApp/Info.plist` |
 | 启动、迁移和界面 | `LedgerUI/Sources/LedgerUI/Launch` 和 `LedgerShell` |
 | 本机数据 | `LedgerCore`，本地 Swift 包 |

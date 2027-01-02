@@ -52,22 +52,32 @@ extension LedgerDatabase {
             [.text(dataset)]) != nil
     }
 
-    func mergeCloud(_ pull: CloudPull, dataset: String) throws {
+    func mergeCloud(
+        _ pull: CloudPull, dataset: String, conflicts: Set<CloudFormat.Receipt> = [],
+        protected: Set<String> = []
+    ) throws {
         var settings = try rawSettings(dataset)
-        guard try pull.version >= (settings["lastSyncVersion"]?.millis ?? 0) || !hasLocalEntities(dataset) else {
+        let prior = settings["lastSyncVersion"]?.millis ?? 0
+        guard try pull.version >= prior || !hasLocalEntities(dataset) else {
             throw LedgerFailure.sourceChanged
         }
         for (table, _) in CloudPull.tables {
             for value in pull.items[table] ?? [] {
                 let id = try value.required("id")
+                guard let kind = table.entity, !protected.contains(kind + ":" + id) else { continue }
                 let old = try storage.records(dataset, table, id: id).first.map {
                     CloudFormat.local($0.value, table: table)
                 }
-                guard CloudFormat.shouldApply(value, over: old) else { continue }
+                // An equal-revision write rejected by D1 must converge to its
+                // actual stored value. Never resurrect a tombstone on a tie.
+                let tie =
+                    old?.updated == value.updated && old?.deleted == value.deleted
+                    && conflicts.contains(.init(kind: kind, id: id, revision: value.updated))
+                guard tie || CloudFormat.shouldApply(value, over: old) else { continue }
                 try storage.save(dataset, table, SourceRecord(id: id, value: value))
             }
         }
-        if let remote = pull.settings {
+        if let remote = pull.settings, !protected.contains("settings:main") {
             let revision = remote["updated_at"]?.millis ?? remote.updated
             if revision >= (settings["settingsUpdatedAt"]?.millis ?? 0) {
                 var changes: Fields
@@ -89,6 +99,7 @@ extension LedgerDatabase {
         }
         settings["lastSyncVersion"] = .number(Decimal(pull.version))
         try putSettings(settings, dataset: dataset)
+        try notePull(dataset, from: prior, to: pull.version)
     }
 
     func queueInitialUpload(_ dataset: String) throws {
@@ -128,9 +139,8 @@ extension LedgerDatabase {
         try enqueue("settings", "main", now, false)
     }
 
-    func pushSnapshot(_ queue: inout [Fields], dataset: String) throws -> Fields {
+    func pushSnapshot(_ queue: inout [Fields], dataset: String, fallback: String) throws -> Fields {
         var payload: Fields = [:]
-        let fallback = try rows(.ledgers).first(where: { !$0.deleted })?.text("id") ?? "default"
         for (table, name) in CloudPull.tables {
             let selected = queue.indices.filter { queue[$0]["entityType"]?.string == table.entity }
             guard !selected.isEmpty else { continue }
@@ -170,12 +180,11 @@ extension LedgerDatabase {
         return payload
     }
 
-    private func uploadPending(_ identity: SyncIdentity, keys: Set<String>?) async throws {
+    private func uploadPending(_ identity: SyncIdentity, keys: Set<String>) async throws {
         let dataset = identity.dataset
-        if keys?.isEmpty == true { return }
-        for item in try storage.records(dataset, .pendingUploads) where keys?.contains(item.id) != false {
+        for key in keys.sorted() {
             try checkIdentity(identity)
-            guard try storage.records(dataset, .pendingUploads, id: item.id).first == item else { continue }
+            guard let item = try storage.records(dataset, .pendingUploads, id: key).first else { continue }
             guard let bytes = try image(key: item.id), !bytes.isEmpty else { throw LedgerFailure.corrupt }
             let mime =
                 item.mime?.hasPrefix("image/") == true
@@ -214,7 +223,7 @@ extension LedgerDatabase {
         let identity = try syncIdentity()
         guard !identity.token.isEmpty else { throw TransferFailure("请先登录账号") }
         let response = try await accountRequest("/sync/version", identity: identity, timeout: 25)
-        guard let version = response["version"]?.millis else { throw LedgerFailure.invalidRecord }
+        guard let version = response["version"]?.millis, version >= 0 else { throw LedgerFailure.invalidRecord }
         return version
     }
 
@@ -223,61 +232,116 @@ extension LedgerDatabase {
         defer { transferring = false }
         let identity = try syncIdentity()
         guard !identity.token.isEmpty else { throw TransferFailure("请先登录账号") }
-        if checkVersion {
-            let version = try await testAccount()
-            try checkIdentity(identity)
-            if try version <= accountPreferences().version,
-                try storage.records(identity.dataset, .syncQueue).isEmpty,
-                try hasLocalEntities(identity.dataset)
+        let version = checkVersion ? try await testAccount() : nil
+        try checkIdentity(identity)
+        if let version {
+            let local = try accountPreferences().version
+            let populated = try hasLocalEntities(identity.dataset)
+            if populated && version < local {
+                throw TransferFailure("云端版本暂时落后，已保留本机数据，将重新核对")
+            }
+            if populated, version == local,
+                try !verification(identity.dataset, version: local).needsCheck(at: Self.timestamp),
+                try storage.scalar(
+                    "SELECT 1 FROM records WHERE dataset=? AND collection='syncQueue' LIMIT 1",
+                    [.text(identity.dataset)]) == nil
             {
                 return false
             }
         }
-        try await synchronize(identity, manual: manual)
+        try await synchronize(identity, manual: manual, observedVersion: version)
         return true
     }
 
-    func synchronize(_ identity: SyncIdentity, manual: Bool, initial: Bool = false) async throws {
+    // Keep related tables in dependency order. Use one immutable snapshot and
+    // acknowledge only after a successful pull, including when a later batch fails.
+    static let uploadBatchLimit = 40
+    func synchronize(
+        _ identity: SyncIdentity, manual: Bool, initial: Bool = false,
+        observedVersion: Int64? = nil
+    ) async throws {
         let dataset = identity.dataset
         do {
             let oldVersion = try accountPreferences().version
             let populated = try hasLocalEntities(dataset)
-            let since: Int64 = initial || !populated ? 0 : oldVersion
-            let queue = try rows(.syncQueue)
-            var sent = queue
-            let payload = try pushSnapshot(&sent, dataset: dataset)
-            let keys = Set(
-                payload.list("transactions").flatMap { $0["attachments"]?.array?.compactMap(\.string) ?? [] })
-            try await uploadPending(identity, keys: initial ? nil : keys)
-            var response: Fields = [:]
-            if !payload.isEmpty {
-                response = try await accountRequest("/sync/push", identity: identity, body: payload)
-                guard response["ok"]?.flag == true || response["success"]?.flag == true else {
+            let check = try verification(dataset, version: oldVersion)
+            let since: Int64 = initial || !populated ? 0 : check.since
+            let pending = try rows(.syncQueue)
+            let order = CloudPull.tables.compactMap { $0.0.entity } + ["settings"]
+            let byKind = Dictionary(grouping: pending) { $0.text("entityType") }
+            let queue = order.flatMap { byKind[$0] ?? [] }
+            guard queue.count == pending.count else { throw LedgerFailure.invalidRecord }
+            var original = [String: Fields]()
+            for item in queue {
+                guard original.updateValue(item, forKey: try item.required("id")) == nil else {
                     throw LedgerFailure.invalidRecord
                 }
             }
-            let result = try await accountRequest("/sync/pull?since=\(since)", identity: identity, timeout: 45)
+            var sent: [Fields] = []
+            var baseline = observedVersion ?? 0
+            if !queue.isEmpty && observedVersion == nil && populated && oldVersion > 0 {
+                // Refuse to seed a regressed account, even on a manual upload.
+                baseline = try await testAccount()
+                try checkIdentity(identity)
+                guard baseline >= oldVersion else {
+                    throw TransferFailure("云端版本暂时落后，已暂停上传并保留本机数据")
+                }
+            }
+            var report = SyncReceipts(since: since, version: max(baseline, populated ? oldVersion : 0))
+            if !queue.isEmpty {
+                let fallback = try rows(.ledgers).first(where: { !$0.deleted })?.text("id") ?? "default"
+                for index in stride(from: 0, to: queue.count, by: Self.uploadBatchLimit) {
+                    try checkIdentity(identity)
+                    let end = min(index + Self.uploadBatchLimit, queue.count)
+                    // A later batch may have changed while an earlier request was in flight.
+                    // Defer those edits to the next run instead of sending stale content.
+                    var batch = try queue[index..<end].filter { item in
+                        try storage.records(dataset, .syncQueue, id: item.text("id")).first?.value == item
+                    }
+                    if batch.isEmpty { continue }
+                    let payload = try pushSnapshot(&batch, dataset: dataset, fallback: fallback)
+                    let keys = Set(
+                        payload.list("transactions").flatMap {
+                            $0["attachments"]?.array?.compactMap(\.string) ?? []
+                        })
+                    try await uploadPending(identity, keys: keys)
+                    let response = try await accountRequest("/sync/push", identity: identity, body: payload)
+                    try report.add(response, sent: batch)
+                    sent.append(contentsOf: batch)
+                }
+            }
+            let result = try await accountRequest(
+                "/sync/pull?since=\(report.since)", identity: identity, timeout: 45)
             let pull = try CloudPull(result)
             try checkIdentity(identity)
-            let receipts = CloudFormat.receipts(response)
+            let conflicts = try report.verifiedConflicts(in: pull)
+            let receipts = report.accepted.union(conflicts)
             let acknowledged = sent.indices.filter { CloudFormat.confirmed(sent[$0], by: receipts) }
+            let cleared = Set(acknowledged.map { sent[$0].text("id") })
             try storage.transaction {
-                try mergeCloud(pull, dataset: dataset)
+                let protected = Set(
+                    try rows(.syncQueue).compactMap { item -> String? in
+                        let id = item.text("id")
+                        guard original[id] != item || !cleared.contains(id) else { return nil }
+                        return item.text("entityType") + ":" + item.text("entityId")
+                    })
+                try mergeCloud(pull, dataset: dataset, conflicts: conflicts, protected: protected)
                 for index in acknowledged {
-                    let item = queue[index]
+                    guard let item = original[sent[index].text("id")] else { throw LedgerFailure.sourceChanged }
                     let id = try item.required("id")
                     guard try storage.records(dataset, .syncQueue, id: id).first?.value == item else { continue }
                     try storage.run(
                         "DELETE FROM records WHERE dataset=? AND collection='syncQueue' AND record_id=?",
                         [.text(dataset), .text(id)])
                 }
-                guard acknowledged.count == queue.count else { return }
+                guard acknowledged.count == sent.count else { return }
                 let title = initial ? "账号接管全量同步成功" : manual ? "手动增量同步成功" : "增量同步成功"
                 try transferLog(
-                    dataset, file: "D1 Sync", message: "\(title)：上传 \(queue.count) 项，拉取 \(pull.count) 项",
+                    dataset, file: "D1 Sync",
+                    message: "\(title)：确认 \(acknowledged.count) 项，云端优先 \(conflicts.count) 项，核对 \(pull.count) 项",
                     full: initial)
             }
-            if acknowledged.count != queue.count { throw TransferFailure("部分记录未收到确认，已保留待同步项") }
+            if acknowledged.count != sent.count { throw TransferFailure("部分记录未收到确认，已保留待同步项") }
         } catch {
             if (try? syncIdentity()) == identity {
                 try? transferLog(

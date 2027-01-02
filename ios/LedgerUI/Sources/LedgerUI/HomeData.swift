@@ -50,6 +50,7 @@ struct HomeInput: Sendable {
 extension LedgerDatabase {
     /// Single actor turn. Do not retain account tokens or AI credentials in view state.
     func homeInput() throws -> HomeInput {
+        try protectExpiredSession()
         let settings = try localSettings()
         let allowed: Set<String> = [
             "customThemeColor", "themeMode", "enableAnimations", "enableHaptics", "hapticStrength",

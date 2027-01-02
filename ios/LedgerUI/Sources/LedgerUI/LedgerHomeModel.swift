@@ -68,6 +68,14 @@ public struct LedgerSyncStatus: Sendable {
     private let feedback = HomeFeedback()
     private var revision = 0
     private(set) var input: HomeInput?
+    private(set) var reauthenticationRequired = false
+
+    func resumePendingAccount(_ form: LoginForm) async throws {
+        try await database.resumePendingAccount(form)
+        reauthenticationRequired = false
+        await refresh()
+    }
+
     private(set) var onboarding: OnboardingModel?
     private(set) var book: HomeBook?
     private(set) var timeline: HomeProjection?
@@ -257,6 +265,10 @@ public struct LedgerSyncStatus: Sendable {
                 pendingShortcut = nil
                 _ = openShortcut(request)
             }
+        } catch LedgerFailure.reauthenticationRequired {
+            guard current == revision else { return }
+            clearSession()
+            reauthenticationRequired = true
         } catch {
             if current == revision { report(error) }
         }
@@ -546,8 +558,11 @@ public struct LedgerSyncStatus: Sendable {
                 let stored = try await database.updateBudget(edit, at: Date.now.ms)
                 if serial == budgetSerial {
                     if stored != budget { acceptBudget(stored) }
-                    let count = try await database.rows(.syncQueue).count
-                    if serial == budgetSerial { input?.queued = count }
+                    let queue = try await database.rows(.syncQueue)
+                    if serial == budgetSerial {
+                        input?.queued = queue.count
+                        input?.pendingRevision = queue.compactMap { $0["updatedAt"]?.millis }.max()
+                    }
                 }
             } catch {
                 report(error)

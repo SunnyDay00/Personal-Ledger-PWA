@@ -4,8 +4,17 @@ struct SyncIdentity: Sendable, Equatable {
     let dataset: String
     let token: String
     let user: String
+    let locked: Bool
+    init(lockedDataset: String, owner: String) {
+        dataset = lockedDataset
+        user = owner
+        token = ""
+        locked = true
+    }
+
     init(dataset: String, settings: Fields) {
         self.dataset = dataset
+        locked = false
         token = settings.sessionFields?.text("token") ?? ""
         user = settings.sessionFields?["user"]?.object?.text("id") ?? ""
     }
@@ -18,7 +27,8 @@ extension LedgerDatabase {
     }
     func checkIdentity(_ original: SyncIdentity) throws {
         try Task.checkCancellation()
-        guard try syncIdentity() == original else { throw LedgerFailure.sourceChanged }
+        let current = try original.locked ? lockedIdentity() : syncIdentity()
+        guard current == original else { throw LedgerFailure.sourceChanged }
     }
     func beginTransfer() throws {
         guard !transferring else { throw LedgerFailure.busy }
@@ -30,6 +40,10 @@ extension LedgerDatabase {
         initialToken: String? = nil, timeout: TimeInterval = 15,
         image: (key: String, bytes: Data, mime: String)? = nil
     ) async throws -> Fields {
+        guard !identity.locked || (path == "/auth/login" && initialToken == nil && image == nil && body != nil)
+        else {
+            throw LedgerFailure.reauthenticationRequired
+        }
         guard let url = URL(string: "https://sync.sssr.edu.kg" + path) else { throw LedgerFailure.invalidRecord }
         var request = URLRequest(url: url, timeoutInterval: timeout)
         let token = initialToken ?? identity.token
@@ -153,7 +167,7 @@ extension LedgerDatabase {
         let identity = try syncIdentity()
         guard !identity.token.isEmpty else { return }
         if let deadline = try accountPreferences().expiry, deadline <= Self.timestamp {
-            try await resetDevice(identity)
+            try await automaticExit(identity)
             return
         }
         guard online else { return }
@@ -162,7 +176,7 @@ extension LedgerDatabase {
             try updateSession(response, identity: identity)
         } catch let error as TransferFailure where error.status == 401 {
             try checkIdentity(identity)
-            try await resetDevice(identity)
+            try await automaticExit(identity)
         }
     }
 
@@ -176,7 +190,7 @@ extension LedgerDatabase {
 
     /// Switch to a new empty native dataset in the same transaction as local
     /// cleanup. Keeping an active identity prevents a second legacy import.
-    private func resetDevice(_ identity: SyncIdentity) async throws {
+    func resetDevice(_ identity: SyncIdentity) async throws {
         guard try syncIdentity() == identity else { throw LedgerFailure.sourceChanged }
         try storage.transaction {
             let fresh = UUID().uuidString
