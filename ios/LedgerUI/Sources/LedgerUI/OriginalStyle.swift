@@ -112,3 +112,34 @@ struct LedgerIcon: View {
         .accessibilityHidden(true)
     }
 }
+
+/// Let SwiftUI interpolate a transform on the original glyph. Do not
+/// reconstruct the icon from a per-frame timeline while a transfer runs.
+private struct LedgerActivityRotation: ViewModifier {
+    @Environment(\.accessibilityReduceMotion) private var reduced
+    @Environment(\.scenePhase) private var scene
+    @State private var turning = false
+
+    func body(content: Content) -> some View {
+        content
+            .rotationEffect(.degrees(turning ? 360 : 0))
+            .onChange(of: scene == .active && !reduced, initial: true) { _, active in
+                if active {
+                    withAnimation(.linear(duration: 1).repeatForever(autoreverses: false)) {
+                        turning = true
+                    }
+                } else {
+                    var transaction = Transaction(animation: nil)
+                    transaction.disablesAnimations = true
+                    withTransaction(transaction) { turning = false }
+                }
+            }
+            .onDisappear { turning = false }
+    }
+}
+
+extension View {
+    func ledgerActivityRotation() -> some View {
+        modifier(LedgerActivityRotation())
+    }
+}

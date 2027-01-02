@@ -80,10 +80,7 @@ public struct AttachmentViewer: View {
     @ViewBuilder private var content: some View {
         if loading {
             VStack(spacing: 8) {
-                TimelineView(.animation) { frame in
-                    let turn = frame.date.timeIntervalSinceReferenceDate.truncatingRemainder(dividingBy: 1)
-                    LedgerIcon("Loader", 32).rotationEffect(.degrees(turn * 360))
-                }
+                LedgerIcon("Loader", 32).ledgerActivityRotation()
                 Text("加载中...").font(.system(size: 14))
             }
         } else if pages.indices.contains(index) {

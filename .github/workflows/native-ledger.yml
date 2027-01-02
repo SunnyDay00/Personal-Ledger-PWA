@@ -15,6 +15,10 @@ concurrency:
 jobs:
   native:
     if: github.ref == 'refs/heads/codex/ios-26-native-parity' && (github.event_name == 'workflow_dispatch' || contains(github.event.head_commit.message, '【原生验收】'))
+    strategy:
+      fail-fast: false
+      matrix:
+        check: [simulator, device]
     runs-on: macos-26
     timeout-minutes: 40
     steps:
@@ -28,18 +32,38 @@ jobs:
         run: |
           xcodebuild -version
           xcodebuild -version | grep -E '^Xcode 26[.]'
-      - name: iOS 26 模拟器验收
-        run: bash ios/Verification/simulator.sh
+      - name: 创建独立 iOS 26 模拟器
+        if: matrix.check == 'simulator'
+        timeout-minutes: 4
+        run: bash ios/Verification/simulator.sh prepare
+      - name: 编译原生应用及测试
+        if: matrix.check == 'simulator'
+        timeout-minutes: 12
+        run: bash ios/Verification/simulator.sh compile
+      - name: 运行模拟器测试
+        id: simulator
+        if: matrix.check == 'simulator'
+        timeout-minutes: 12
+        run: bash ios/Verification/simulator.sh test
+      - name: 核对测试结果及截图
+        if: always() && matrix.check == 'simulator' && (steps.simulator.outcome == 'success' || steps.simulator.outcome == 'failure')
+        run: bash ios/Verification/simulator.sh export
+      - name: 清理本次模拟器
+        if: always() && matrix.check == 'simulator'
+        timeout-minutes: 2
+        run: bash ios/Verification/simulator.sh cleanup
       - name: 编译并检查未签名原生应用
+        if: matrix.check == 'device'
         run: bash ios/Verification/device.sh
       - uses: actions/upload-artifact@v6
+        if: success() && matrix.check == 'device'
         with:
           name: PersonalLedger-iOS26-unsigned
           path: ${{ runner.temp }}/native-device/PersonalLedger-iOS26-unsigned.ipa
           if-no-files-found: error
           retention-days: 7
       - uses: actions/upload-artifact@v6
-        if: always()
+        if: always() && matrix.check == 'simulator'
         with:
           name: PersonalLedger-iOS26-review
           path: |

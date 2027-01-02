@@ -147,10 +147,7 @@ struct EntryKeypad: View {
         Button(action: submit) {
             Group {
                 if saving {
-                    TimelineView(.animation) { frame in
-                        let turn = frame.date.timeIntervalSinceReferenceDate.truncatingRemainder(dividingBy: 1)
-                        LedgerIcon("Loader", 20).rotationEffect(.degrees(turn * 360))
-                    }
+                    LedgerIcon("Loader", 20).ledgerActivityRotation()
                 } else {
                     Text(draft.original == nil ? "完成" : "保存").font(.system(size: 18, weight: .medium))
                 }

@@ -119,10 +119,7 @@ struct HomeHeader: View {
         } label: {
             Group {
                 if status.icon == "RefreshCw" {
-                    TimelineView(.animation) { frame in
-                        let turn = frame.date.timeIntervalSinceReferenceDate.truncatingRemainder(dividingBy: 1)
-                        disc(status.icon, color: status.color).rotationEffect(.degrees(turn * 360))
-                    }
+                    disc(status.icon, color: status.color).ledgerActivityRotation()
                 } else {
                     disc(status.icon, color: status.color)
                 }

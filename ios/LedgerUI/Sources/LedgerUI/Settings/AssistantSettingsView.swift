@@ -7,7 +7,6 @@ struct AssistantSettingsView: View {
     let accent: Color
     @FocusState private var focused: Bool
     @Environment(\.scenePhase) private var phase
-    @Environment(\.accessibilityReduceMotion) private var reduced
     private let small = RoundedRectangle(cornerRadius: 12)
     private let green = Color.pair(0x15803d, 0x86efac)
     private let red = Color.pair(0xdc2626, 0xfca5a5)
@@ -178,16 +177,7 @@ struct AssistantSettingsView: View {
     private func caption(_ text: String) -> some View {
         Text(text).font(.system(size: 12)).foregroundStyle(Color.secondaryInk).frame(minHeight: 16)
     }
-    @ViewBuilder private func spinner(_ size: CGFloat) -> some View {
-        if reduced {
-            LedgerIcon("Loader2", size)
-        } else {
-            TimelineView(.animation) { frame in
-                LedgerIcon("Loader2", size)
-                    .rotationEffect(
-                        .degrees(
-                            360 * frame.date.timeIntervalSinceReferenceDate.truncatingRemainder(dividingBy: 1)))
-            }
-        }
+    private func spinner(_ size: CGFloat) -> some View {
+        LedgerIcon("Loader2", size).ledgerActivityRotation()
     }
 }

@@ -190,3 +190,40 @@ test("All Swift checks use an iOS simulator test bundle hosted by the original a
     assert.equal(entry.getAttribute("skipped"), "NO");
     assert.equal(entry.getElementsByTagName("BuildableReference")[0].getAttribute("BlueprintIdentifier"), id);
 });
+
+test("Native navigation owns the subpages and tab transitions leave the glass bar mounted", () => {
+    for (const name of ["Settings/SettingsView", "Onboarding/OnboardingView"]) {
+        const page = ui(name);
+        ordered(page, "NavigationStack(path: navigation)", ".navigationDestination(for:", "if path.isEmpty");
+        assert.match(page, /\.toolbar\(\.hidden, for: \.navigationBar\)/);
+    }
+    const shell = ui("LedgerShell");
+    ordered(shell, "content(book: book", "value: model.tab", "bottomBar(book:", "value: model.routes.surface");
+    assert.match(shell, /accessibilityReduceMotion/);
+    assert.match(shell, /transaction.disablesAnimations = true/);
+    for (const name of ["HomeView", "Statistics/StatisticsView"]) {
+        assert.doesNotMatch(ui(name), /appeared \? 0 : viewport.size.height/);
+    }
+    assert.match(ui("HomeView"), /\.numericText\(value:/);
+    assert.match(ui("NativeBottomBar"), /UIGlassEffect\(style: \.regular\)/);
+    for (const name of ["HomeHeader", "Entry/EntryKeypad", "Settings/SettingsView", "Settings/AssistantSettingsView", "AttachmentViewer"]) {
+        assert.match(ui(name), /\.ledgerActivityRotation\(\)/);
+        assert.doesNotMatch(ui(name), /TimelineView\(\.animation\)/);
+    }
+    assert.match(ui("OriginalStyle"), /scene == \.active && !reduced/);
+});
+
+test("Only the iOS app and its review scheme are built on the native branch", () => {
+    const workflow = name => read("../.github/workflows/" + name + ".yml");
+    const native = workflow("native-ledger");
+    for (const name of ["android-build", "ios-build"]) {
+        assert.ok(workflow(name).includes("github.ref != 'refs/heads/codex/ios-26-native-parity'"));
+    }
+    assert.match(native, /branches: \[codex\/ios-26-native-parity\]/);
+    assert.match(native, /xcode-version: '26'/);
+    const device = read("Verification/device.sh");
+    const simulator = read("Verification/simulator.sh");
+    assert.doesNotMatch(native + device + simulator, /\bnpm\b|npx|pod install|gradlew|cap sync|\.xcworkspace/);
+    ordered(simulator, "simctl create", "-scheme PersonalLedgerReview", "build-for-testing", "test-without-building", "xcresulttool export attachments");
+    ordered(device, "-scheme PersonalLedger", "generic/platform=iOS", "CODE_SIGNING_ALLOWED=NO", "PersonalLedger-iOS26-unsigned.ipa");
+});

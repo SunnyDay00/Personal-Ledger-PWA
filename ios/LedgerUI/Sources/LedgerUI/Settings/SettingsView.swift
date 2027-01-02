@@ -320,14 +320,7 @@ struct SettingsCloudButton: View {
         } label: {
             HStack(spacing: 8) {
                 if indicator.icon == "RefreshCw" {
-                    TimelineView(.animation) { frame in
-                        LedgerIcon(indicator.icon, 20).foregroundStyle(indicator.color)
-                            .rotationEffect(
-                                .degrees(
-                                    360
-                                        * frame.date.timeIntervalSinceReferenceDate.truncatingRemainder(
-                                            dividingBy: 1)))
-                    }
+                    LedgerIcon(indicator.icon, 20).foregroundStyle(indicator.color).ledgerActivityRotation()
                 } else {
                     LedgerIcon(indicator.icon, 20).foregroundStyle(indicator.color)
                 }
