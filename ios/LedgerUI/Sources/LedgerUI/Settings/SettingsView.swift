@@ -53,22 +53,6 @@ struct SettingsView: View {
                     }
                 }
         }
-        // Present from the visible settings container even if the export row
-        // has scrolled off screen before the system lays out its popover.
-        .confirmationDialog(
-            "导出数据 (JSON)",
-            isPresented: Binding(
-                get: { state.exportOptions != nil }, set: { if !$0 { state.exportOptions = nil } }),
-            titleVisibility: .visible, presenting: state.exportOptions
-        ) { scope in
-            Button("移除凭据后导出（默认）") { state.start(.export(.standard, scope)) }
-                .keyboardShortcut(.defaultAction)
-            Button("完整导出（含凭据）", role: .destructive) { state.confirmation = .fullExport(scope) }
-            Button("取消", role: .cancel) {}
-        } message: { _ in
-            Text("默认移除登录凭据、WebDAV 配置和 API 密钥。两种文件都包含账目、备注和已有商品卡密，不含图片原件和 AI 对话。")
-        }
-        .sheet(item: $state.jsonShare) { file in LedgerActivitySheet(file: file) }
         .alert(item: $state.confirmation) { request in
             let message = request.message.map { Text($0) }
             let confirm: Alert.Button =
@@ -230,27 +214,7 @@ struct SettingsView: View {
             }
         }
         group("其他") {
-            row("Download", "导出数据 (JSON)", "", .export)
-                .disabled(state.busy || model.saving)
-            separator
-            toggle("Terminal", "调试模式", model.settings["debugMode"]?.flag == true) {
-                state.start(.debug($0))
-            }.disabled(state.busy || model.saving)
-            separator
             row("Info", "关于", "", .about)
-        }
-        group("退出与重置") {
-            VStack(alignment: .leading, spacing: 12) {
-                Text("清空本地数据并移除 D1+KV / WebDAV 配置，恢复到首次使用状态。")
-                    .font(.system(size: 12)).foregroundStyle(Color.secondaryInk)
-                Button {
-                    state.requestReset()
-                } label: {
-                    Text("退出并清空本地数据").font(.system(size: 14, weight: .semibold)).foregroundStyle(.white)
-                        .frame(maxWidth: .infinity, minHeight: 44).background(
-                            Color.negative, in: RoundedRectangle(cornerRadius: 12))
-                }.disabled(state.busy || model.saving)
-            }.padding(16)
         }
     }
 

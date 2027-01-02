@@ -81,7 +81,6 @@ struct SecurityView: View {
             Button("退出登录") { state.confirmation = .logout }
                 .font(.system(size: 12, weight: .medium)).foregroundStyle(Color.negative)
                 .padding(.horizontal, 12).padding(.vertical, 8).background(Color.negative.opacity(0.1), in: corner)
-                .disabled(state.busy)
         }.padding(12).background(inset, in: corner)
         VStack(alignment: .leading, spacing: 6) {
             field("自动退出") {
@@ -99,7 +98,7 @@ struct SecurityView: View {
                         })
                 ) {
                     ForEach(SessionPeriod.allCases, id: \.self) { period in Text(period.label).tag(period) }
-                }.labelsHidden().tint(Color.ink).disabled(state.busy)
+                }.labelsHidden().tint(Color.ink)
             }
             hint("从设置成功时开始计时（一周 7 天、一个月 30 天、一年 365 天）。到期时若有待同步数据，账本将锁定保留，需原账号重新登录。否则清空本机数据。后台到期后，下次打开时执行。")
         }
@@ -153,7 +152,7 @@ struct SecurityView: View {
                 Text(title).font(.system(size: 14, weight: .medium))
                 Text(subtitle).font(.system(size: 10)).foregroundStyle(Color.secondaryInk)
             }.padding(16).frame(maxWidth: .infinity).originalCard()
-        }.disabled(state.busy)
+        }
     }
     private func hint(_ title: String) -> some View {
         Text(title).font(.system(size: 12)).foregroundStyle(Color.secondaryInk).fixedSize(
@@ -169,7 +168,7 @@ struct SecurityView: View {
                 .font(.system(size: 14, weight: .medium)).frame(maxWidth: .infinity, minHeight: 44)
                 .foregroundStyle(primary ? Color.white : Color.ink).background(
                     primary ? accent : Color.disc, in: corner)
-        }.disabled(state.busy)
+        }
     }
     private func number(_ label: String, _ value: Binding<Int>) -> some View {
         field(label) { TextField("", value: value, format: .number.grouping(.never)).keyboardType(.numberPad) }

@@ -14,8 +14,7 @@ import UIKit
             Issue.record("快捷方式不应发起网络请求")
             throw LedgerFailure.unavailable
         })
-    let report = try await db.stage(from: HomeReviewSource())
-    try await db.activate(report)
+    try await HomeReviewSource().install(in: db)
     try await run(db)
 }
 

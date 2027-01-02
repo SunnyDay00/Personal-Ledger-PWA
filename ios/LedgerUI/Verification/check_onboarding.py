@@ -17,7 +17,7 @@ model = (ui / "Onboarding/OnboardingModel.swift").read_text()
 setup = (core / "Onboarding.swift").read_text()
 restore = (core / "FirstRunBackup.swift").read_text()
 session = (core / "AccountSession.swift").read_text()
-migration = (core / "Migration.swift").read_text()
+database = (core / "LedgerDatabase.swift").read_text()
 tests = (package / "Tests/LedgerUITests/OnboardingTests.swift").read_text()
 
 
@@ -46,17 +46,17 @@ class OnboardingChecks(unittest.TestCase):
             self.assertIn(f'LedgerIcon("{name}"', welcome + account)
             self.assertIn(name, icons)
 
-    def test_new_install_cannot_bypass_upgrade(self):
-        fresh = migration.split("func prepareConfirmedNewInstallation")[1].split("func stageLegacyUpgrade")[0]
-        ordered(fresh, "!importing", "verified == nil", "storage.transaction", "!isActive()",
+    def test_new_install_requires_empty_native_store(self):
+        fresh = database.split("func openNativeStore")[1].split("func reconcile")[0]
+        ordered(fresh, "if try isActive()", "try currentDataset()", "return", "storage.transaction", "!isActive()",
                 "SELECT staging", "SELECT record_id FROM records LIMIT 1", "try putSettings", "SET active=")
-        self.assertNotIn("prepareConfirmedNewInstallation", migration.split("func stageLegacyUpgrade")[1])
-        ordered(migration.split("func activate(")[1], "pending.report == report", "!$0.value.deleted",
-                'settings["isFirstRun"] = .bool(false)')
+        self.assertNotIn("stageLegacyUpgrade", database)
         shell = (ui / "LedgerShell.swift").read_text()
         self.assertNotIn("page(.onboarding)", shell)
         ordered(shell, "if let state = model.onboarding", "OnboardingView(", "else if model.book", "bottomBar(")
-        self.assertIn("pendingUpgradeCannotBeReplacedWithAnEmptyGuest", tests)
+        self.assertIn("existingBooksNeverReenterOnboarding", tests)
+        launch = (package / "Tests/LedgerUITests/LaunchTests.swift").read_text()
+        self.assertIn("stagingOrOrphanRecordsPreventEmptyStoreCreation", launch)
 
     def test_first_ledger_is_atomic(self):
         for label in ("个人生活", "创建你的第一个账本", "账本名称", "如：日常开销", "请输入账本名称", "开始使用"):
@@ -80,9 +80,11 @@ class OnboardingChecks(unittest.TestCase):
             self.assertIn(label, account + form)
         self.assertIn("password.length < 8", auth)
         self.assertIn("password.utf16.count >= 8", form)
-        for label in ("账号同步", "正在迁移本地与旧版云端数据...", "选择 .json 备份文件", "选择文件", "账号云同步", "登录账号"):
+        for label in ("账号同步", "选择 .json 备份文件", "选择文件", "账号云同步", "登录账号"):
             self.assertIn(label, old)
             self.assertIn(label, account)
+        self.assertIn("正在从云端恢复账本…", account)
+        self.assertNotIn("正在迁移本地与旧版云端数据", account)
         ordered(account, "var restore:", "state.picking = true", "账号云同步", "state.show(.auth)")
         ordered(model, "func show(", "form = LoginForm()", "backup = nil", "screen = next")
 
@@ -101,7 +103,7 @@ class OnboardingChecks(unittest.TestCase):
             self.assertIn(f"@State private var {name} = false", account)
             self.assertIn("isOn: $" + name, account)
         self.assertIn("includeWebDAV: Bool = false, includeAIKey: Bool = false", restore)
-        ordered(restore, "mode: .standard", 'settings["backupAutoEnabled"] = .bool(false)',
+        ordered(restore, "Self.restoredPreferences(source", 'settings["backupAutoEnabled"] = .bool(false)',
                 'settings["enableCloudSync"] = .bool(false)', 'settings["lastSyncVersion"] = .number(0)',
                 'settings["authMode"] = .string("guest")', 'settings["authSession"] = nil', 'settings["cfConfig"] = nil')
         ordered(restore, "if includeWebDAV", 'includeAIKey ? backup.aiKey : ""', 'ai["dataConsentAt"] = nil',

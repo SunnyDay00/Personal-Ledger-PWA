@@ -16,8 +16,7 @@ import Testing
             throw LedgerFailure.unavailable
         })
     let source = try HomeReviewSource(pendingIcon: pending)
-    let report = try await db.stage(from: source)
-    try await db.activate(report)
+    try await source.install(in: db)
     try await body(db, source.icon)
 }
 

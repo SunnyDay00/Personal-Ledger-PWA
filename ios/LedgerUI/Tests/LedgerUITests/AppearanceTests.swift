@@ -16,8 +16,7 @@ import UIKit
             Issue.record("个性化设置验收不得发出网络请求")
             throw LedgerFailure.unavailable
         })
-    let report = try await db.stage(from: HomeReviewSource())
-    try await db.activate(report)
+    try await HomeReviewSource().install(in: db)
     let model = LedgerHomeModel(database: db)
     model.syncStatus.online = false
     await model.refresh()

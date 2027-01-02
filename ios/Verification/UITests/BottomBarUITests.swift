@@ -8,11 +8,8 @@ final class BottomBarUITests: XCTestCase {
         let app = XCUIApplication()
         app.launch()
 
-        let confirm = app.buttons["确认是新装，继续"]
-        XCTAssertTrue(confirm.waitForExistence(timeout: 35))
-        confirm.tap()
         let create = app.buttons["创建新账本"]
-        XCTAssertTrue(create.waitForExistence(timeout: 15))
+        XCTAssertTrue(create.waitForExistence(timeout: 35))
         create.tap()
         let start = app.buttons["开始使用"]
         XCTAssertTrue(start.waitForExistence(timeout: 8))

@@ -29,13 +29,12 @@ class StorageTests(unittest.TestCase):
             native = re.findall(r'"(\w+)"', fields.split("." + table + ":")[1].split("]")[0])
             self.assertEqual(expected, native)
 
-    def test_legacy_store_inventory(self):
-        db = (project / "services/db.ts").read_text().split("constructor()")[1].split("aiMessages:")[0]
-        names = set(re.findall(r"^\s*(\w+): '(?:id|key)",db,flags=re.M)) | {"aiMessages"}
-        src = (core / "Resources/LegacyReader.js").read_text()
-        self.assertEqual(len(names), 13)
-        self.assertEqual(names,set(re.findall(r"'(\w+)'",src.split("const tables = [")[1].split("]")[0])))
-        self.assertNotRegex(src, r'\b(?:fetch|XMLHttpRequest|WebSocket|sendBeacon|deleteDatabase|readwrite)\b')
+    def test_native_store_only(self):
+        src = (core / "LedgerDatabase.swift").read_text()
+        self.assertIn("public func openNativeStore()", src)
+        self.assertNotRegex(src, r"WebKit|LegacyReader|indexedDB|URLSession")
+        self.assertFalse((core / "LegacyReader.swift").exists())
+        self.assertEqual(list((core / "Resources").rglob("*.js")), [])
 
     def setUp(self):
         self.db = sqlite3.connect(":memory:")
@@ -80,7 +79,7 @@ class StorageTests(unittest.TestCase):
             for field in re.findall(r"^\s+(\w+)\??:", interface, re.M):
                 self.assertIn('"' + field + '"', history + turns)
         key = "personal-ledger-ai-active-conversation"
-        for src in [original, history, (core / "Resources/LegacyReader.js").read_text()]:
+        for src in [original, history]:
             self.assertIn(key, src)
         for status in ["complete", "streaming", "cancelled", "error"]:
             self.assertIn("'" + status + "'", types)

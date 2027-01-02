@@ -16,24 +16,25 @@ public struct SettingsScope: Equatable, Sendable {
 extension LedgerDatabase {
     public func settingsScope() throws -> SettingsScope { try SettingsScope(syncIdentity()) }
 
-    /// The old switch writes settings and the local startup preference together.
-    /// It must never advance a cloud revision or enqueue an upload.
-    public func setDebugMode(_ enabled: Bool, matching scope: SettingsScope) throws {
-        guard try settingsScope() == scope else { throw LedgerFailure.sourceChanged }
-        let dataset = try activeID()
-        try storage.transaction {
-            try Task.checkCancellation()
-            var settings = try rawSettings(dataset)
-            settings["debugMode"] = .bool(enabled)
-            try putSettings(settings, dataset: dataset)
-            try storage.save(
-                dataset, .preferences,
-                SourceRecord(id: "debugMode", value: ["raw": .string(enabled ? "true" : "false")]))
-        }
+    static func initialSettings(version: String) -> Fields {
+        [
+            "themeMode": .string("auto"), "customThemeColor": .string("#007AFF"), "enableAnimations": .bool(false),
+            "enableSound": .bool(true), "enableHaptics": .bool(true), "hapticStrength": .number(2),
+            "fontContrast": .string("normal"), "webdavUrl": .string(""), "webdavUser": .string(""),
+            "webdavPass": .string(""), "enableCloudSync": .bool(false), "backupReminderDays": .number(7),
+            "backupAutoEnabled": .bool(false), "backupIntervalDays": .number(7), "syncDebounceSeconds": .number(3),
+            "versionCheckIntervalFg": .number(10), "versionCheckIntervalBg": .number(20),
+            "budget": .object(LedgerBudget(nil).fields), "keypadHeight": .number(40), "categoryRows": .number(5),
+            "categoryGroupVisibility": .object([:]), "categoryNotes": .object([:]), "searchHistory": .array([]),
+            "lastSyncVersion": .number(0), "settingsUpdatedAt": .number(0), "lastAutoBackupTime": .number(0),
+            "exportStartDate": .string(""), "exportEndDate": .string(""), "isFirstRun": .bool(true),
+            "authMode": .string("guest"),
+            "version": .string(version), "defaultLedgerId": .string(""),
+            "homeQuickActions": .array([]), "autoRecords": .array([]),
+        ]
     }
 }
 
-/// One bundled copy is used for both the About page and the AppState JSON.
 public struct LedgerRelease: Decodable, Sendable {
     public let version: String
     public let date: String
@@ -46,7 +47,4 @@ public struct LedgerRelease: Decodable, Sendable {
         return (try? JSONDecoder().decode([Self].self, from: data)) ?? []
     }()
 
-    var fields: Fields {
-        ["version": .string(version), "date": .string(date), "content": .strings(content)]
-    }
 }

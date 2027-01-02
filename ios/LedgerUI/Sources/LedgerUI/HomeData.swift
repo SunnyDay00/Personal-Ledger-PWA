@@ -55,7 +55,7 @@ extension LedgerDatabase {
         let allowed: Set<String> = [
             "customThemeColor", "themeMode", "enableAnimations", "enableHaptics", "hapticStrength",
             "enableSound", "budget", "isFirstRun", "categoryNotes", "categoryGroupVisibility",
-            "keypadHeight", "categoryRows", "fontContrast", "defaultLedgerId", "debugMode",
+            "keypadHeight", "categoryRows", "fontContrast", "defaultLedgerId",
             "exportStartDate", "exportEndDate",
         ]
         var device: [String: String] = [:]

@@ -69,10 +69,6 @@ public struct LedgerShell: View {
                     ShortcutEditor(state: state, accent: Color(uiColor: model.tint))
                         .transition(.opacity).zIndex(5)
                 }
-                if model.preferences.diagnostics.enabled, model.book != nil {
-                    DiagnosticsOverlay(model: model, state: model.preferences.diagnostics)
-                        .zIndex(7)
-                }
             }
             .animation(reduceMotion ? nil : LedgerMotion.sheet, value: model.routes.surface)
             .animation(reduceMotion ? nil : LedgerMotion.selection, value: model.undoToken != nil)

@@ -6,9 +6,8 @@ import XCTest
 @testable import LedgerCore
 @testable import LedgerUI
 
-/// Only the test target owns this fixture. It passes through both migration reads,
-/// the database actor, and the production shell. It has no session or real user data.
-@MainActor final class HomeReviewSource: LegacySource {
+/// Test-only synthetic data written to the production native storage schema.
+@MainActor final class HomeReviewSource {
     let tables: [String: [SourceRecord]]
     let icon: Data
 
@@ -84,31 +83,43 @@ import XCTest
         tables = converted
     }
 
-    func inventory() async throws -> Inventory {
-        Inventory(
-            sources: [.init(name: "FinanceDB_v9", version: 50, counts: tables.mapValues(\.count))],
-            preferences: ["lastLedgerId": "life", "personal-ledger-search-history": #"["咖啡","通勤"]"#])
-    }
-
-    func page(source: String, table: String, after: String?) async throws -> [SourceRecord] {
-        after == nil ? (tables[table] ?? []) : []
-    }
-
-    func chunk(source: String, table: String, id: String, offset: Int) async throws -> Data {
-        guard ["images", "pending_uploads"].contains(table), id == "review-icon", offset == 0 else {
-            throw LedgerFailure.invalidRecord
-        }
-        return icon
+    func install(in db: LedgerDatabase) async throws {
+        try await db.loadReview(tables, icon: icon)
     }
 
     func makeModel(directory: URL) async throws -> LedgerHomeModel {
         let db = try LedgerDatabase(directory: directory, testKey: SymmetricKey(size: .bits256))
-        let report = try await db.stage(from: self)
-        try await db.activate(report)
+        try await self.install(in: db)
         let model = LedgerHomeModel(database: db)
         await model.refresh()
         model.setPeriod(.month, date: Date(ms: 1_791_691_200_000))
         return model
+    }
+}
+
+extension LedgerDatabase {
+    fileprivate func loadReview(_ tables: [String: [SourceRecord]], icon: Data) throws {
+        guard try !isActive() else { throw LedgerFailure.busy }
+        try openNativeStore()
+        let dataset = try activeID()
+        try storage.transaction {
+            for (name, records) in tables {
+                guard let table = LocalTable(rawValue: name) else { throw LedgerFailure.invalidRecord }
+                for row in records {
+                    try storage.save(dataset, table, row)
+                    if row.bytes != nil {
+                        guard row.id == "review-icon" && row.bytes == icon.count else {
+                            throw LedgerFailure.corrupt
+                        }
+                        _ = try storage.part(dataset, table, row.id, offset: 0, storing: icon)
+                    }
+                }
+            }
+            for (key, value) in ["lastLedgerId": "life", "personal-ledger-search-history": #"["咖啡","通勤"]"#] {
+                try storage.save(dataset, .preferences, SourceRecord(id: key, value: ["raw": .string(value)]))
+            }
+            _ = try reconcile(dataset)
+        }
     }
 }
 
@@ -627,34 +638,52 @@ final class HomeReview: XCTestCase {
         await state.finishSettingsWrites()
         try await record("79-个人记账本版本和日期浅色", window, model)
         model.settingsDestination = nil
-        state.start(.debug(true))
+    }
+
+    @MainActor func testCloudControlsOnDevice() async throws {
+        let (model, server) = try await settingsFixture()
+        let state = model.preferences
+        model.settingsDestination = nil
+        let scene = try await Self.frontScene()
+        let previous = scene.keyWindow
+        let window = UIWindow(windowScene: scene)
+        window.rootViewController = UIHostingController(
+            rootView: GeometryReader { area in
+                SettingsView(model: model, state: state, safe: area.safeAreaInsets)
+                    .ignoresSafeArea(.container, edges: .vertical)
+            }.buttonStyle(.plain).foregroundStyle(Color.ink))
+        window.makeKeyAndVisible()
+        defer {
+            window.isHidden = true
+            previous?.makeKey()
+        }
+        try await record("80-精简设置", window, model)
+        model.settingsDestination = .security
+        await state.drafts()
+        try await record("81-后台检查前", window, model)
+        await server.hold("/auth/me")
+        let session = Task { await state.tick(now: .now) }
+        try await server.waitUntilHeld()
+        XCTAssertFalse(state.busy)
+        try await record("82-后台校验账号期间", window, model)
+        await server.resume()
+        await session.value
+        await server.hold("/sync/version")
+        let version = Task { await state.tick(now: .now) }
+        try await server.waitUntilHeld()
+        XCTAssertFalse(state.busy)
+        try await record("83-后台检查版本期间", window, model)
+        await server.resume()
+        await version.value
+        try await record("84-后台检查完成", window, model)
+        await server.hold("/sync/pull")
+        state.start(.sync)
+        try await server.waitUntilHeld()
+        XCTAssertEqual(state.job, .sync)
+        try await record("85-手动同步期间", window, model)
+        await server.resume()
         await state.finishJob()
-        try await record("80-调试模式刷新确认", window, model)
-        let activation = try XCTUnwrap(state.confirmation)
-        try await dismissPrompt(window, state)
-        state.confirm(activation)
-        try await record("81-本机调试悬浮入口", window, model)
-        state.diagnostics.showing = true
-        try await record("82-本机诊断面板", window, model)
-        state.diagnostics.showing = false
-        state.start(.debug(false))
-        await state.finishJob()
-        try await Task.sleep(for: .milliseconds(500))
-        state.navigate(.export)
-        try await settle(window)
-        let scope = try XCTUnwrap(state.exportOptions)
-        try await record("83-默认移除凭据和可选完整导出", window, model)
-        state.exportOptions = nil
-        try await Task.sleep(for: .milliseconds(500))
-        state.confirmation = .fullExport(scope)
-        try await record("84-完整导出敏感信息确认", window, model)
-        try await dismissPrompt(window, state)
-        state.requestReset()
-        XCTAssertNotNil(state.confirmation)
-        try await record("85-退出重置未同步数据警告", window, model)
-        state.confirmation = nil
-        XCTAssertNil(state.jsonShare)
-        XCTAssertNotNil(model.book)
+        XCTAssertFalse(state.busy)
     }
 
     @MainActor func testOnboardingOnDevice() async throws {
@@ -755,16 +784,6 @@ final class HomeReview: XCTestCase {
 
     // Model-driven reviews do not tap a UIAlertAction. Finish the system dismissal
     // before asking the same host to present another confirmation.
-    @MainActor private func dismissPrompt(_ window: UIWindow, _ state: SettingsModel) async throws {
-        state.confirmation = nil
-        try await settle(window)
-        if let alert = window.rootViewController?.presentedViewController as? UIAlertController {
-            alert.dismiss(animated: false)
-            try await settle(window)
-        }
-        XCTAssertNil(window.rootViewController?.presentedViewController)
-    }
-
     @MainActor private func settle(_ window: UIWindow) async throws {
         try await Task.sleep(for: .milliseconds(100))
         window.layoutIfNeeded()

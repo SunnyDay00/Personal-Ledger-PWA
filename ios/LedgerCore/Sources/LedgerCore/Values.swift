@@ -88,3 +88,18 @@ func canonical<T: Encodable>(_ value: T) throws -> Data {
     encoder.outputFormatting = [.sortedKeys, .withoutEscapingSlashes]
     return try encoder.encode(value)
 }
+
+public enum LedgerFailure: Error, Equatable, Sendable {
+    case unavailable, reauthenticationRequired, sourceChanged, unsupportedFormat
+    case noConfirmedSource, incomplete, corrupt, insufficientSpace, notActive, busy
+    case database(Int32)
+    case keychain(Int32)
+    case invalidRecord, incompleteInventory
+}
+
+struct SourceRecord: Codable, Sendable, Equatable {
+    let id: String
+    var value: Fields
+    var bytes: Int?
+    var mime: String?
+}

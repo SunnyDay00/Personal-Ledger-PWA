@@ -43,7 +43,7 @@ extension OnboardingView {
             if state.activity == .migrating {
                 HStack(spacing: 8) {
                     ProgressView().controlSize(.small)
-                    Text("正在迁移本地与旧版云端数据...")
+                    Text("正在从云端恢复账本…")
                         .font(.system(size: 12)).foregroundStyle(Color.secondaryInk)
                 }
             }

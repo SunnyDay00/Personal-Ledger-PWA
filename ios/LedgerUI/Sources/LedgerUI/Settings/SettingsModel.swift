@@ -5,7 +5,7 @@ import Observation
 
 public enum SettingsDestination: String, Hashable, Sendable {
     case security, ai, ledgers, defaultLedger, categories, autoRecords, storage, history, theme, shortcuts, layout
-    case export, debug, about
+    case about
 }
 
 struct SyncRetry {
@@ -57,41 +57,30 @@ struct BackupSchedule {
         case login
         case period(SessionPeriod)
         case logout, testAccount, sync, timing
-        case export(JSONExportMode, SettingsScope)
-        case debug(Bool)
         case testDAV, saveDAV
         case backup(BackupAction)
     }
     enum Confirmation: Identifiable {
         case logout
-        case reset(SettingsScope)
-        case fullExport(SettingsScope)
-        case refreshDebug
         case period(SessionPeriod)
         case backup(BackupAction)
         var id: String { title }
         var title: String {
             switch self {
             case .logout: "退出后将清空本机账本、流水、图片缓存、AI 对话及所有设置，回到首次使用状态。云端数据保留，未同步数据会丢失。确认退出？"
-            case .reset: "确认要退出并清空本地数据吗？"
-            case .fullExport: "确认完整导出？"
-            case .refreshDebug: "开启调试模式需要刷新页面生效。立即刷新？"
             case .period: "到期自动退出。若有待同步数据，本机账本会锁定，需原账号重新登录。没有待同步数据时将清空本机数据，云端数据保留。确认设置？"
             case .backup(let action): action == .restore ? "确认从云端恢复？" : "确定将本地数据上传备份到云端？"
             }
         }
         var message: String? {
             switch self {
-            case .reset:
-                "这将清空原生版的账本、分类、流水、图片、AI 对话和所有设置，移除云同步和 WebDAV 配置，恢复为首次启动状态。云端数据保留，未同步数据会丢失。升级时保留的旧版副本不会删除或重新导入。"
-            case .fullExport: "文件未加密，可能包含登录令牌、WebDAV 账号和密码、AI 密钥及其他访问凭据。请仅保存到自己信任的位置。"
             case .backup: "会先下载并按更新时间合并，再写回有变化的文件。备份配置可能包含 WebDAV 密码和 AI 密钥。"
             default: nil
             }
         }
         var destructive: Bool {
             switch self {
-            case .logout, .reset, .period, .fullExport: true
+            case .logout, .period: true
             default: false
             }
         }
@@ -115,7 +104,8 @@ struct BackupSchedule {
     @ObservationIgnored private var lastAutomaticGeneration: UUID?
     @ObservationIgnored private var runningAutomatic = false
     @ObservationIgnored private var cacheCleanupAt: Date?
-    private var validating = false
+    // Polls own the transfer slot without changing any SwiftUI control's enabled state.
+    @ObservationIgnored private var backgroundTask: Task<Void, Never>?
     var active = true {
         didSet {
             checkAt = .distantPast
@@ -139,12 +129,9 @@ struct BackupSchedule {
     var dav = DAVForm()
     var login = LoginForm()
     var confirmation: Confirmation?
-    var exportOptions: SettingsScope?
-    var jsonShare: LedgerShareFile?
-    let diagnostics = DeviceDiagnostics()
     var loginError: String?
     var dirty: Bool { original != nil && dav != original }
-    var busy: Bool { job != nil || validating }
+    var busy: Bool { job != nil }
 
     init(home: LedgerHomeModel, database: LedgerDatabase) {
         self.home = home
@@ -153,7 +140,6 @@ struct BackupSchedule {
 
     func reset() {
         navigate(nil)
-        diagnostics.stop()
         writing?.cancel()
         writing = nil
         queuedChanges = [:]
@@ -170,18 +156,7 @@ struct BackupSchedule {
         validationNeeded = true
     }
     func navigate(_ page: SettingsDestination?) {
-        if page == .export {
-            guard !busy, home?.saving == false, destination == nil else { return }
-            exportOptions = home?.input?.settingsScope
-            return
-        }
-        if page == .debug {
-            if home?.settings["debugMode"]?.flag == true { diagnostics.start() }
-            return
-        }
         generation = UUID()
-        exportOptions = nil
-        jsonShare = nil
         assistantEditor?.close()
         assistantEditor = nil
         bookSettings?.close()
@@ -293,23 +268,10 @@ struct BackupSchedule {
         guard let previous else { throw LedgerFailure.sourceChanged }
         if previous != draft { try await database.saveBackupForm(draft, replacing: previous) }
     }
-    func requestReset() {
-        guard !busy, let home, !home.saving, let scope = home.input?.settingsScope else { return }
-        confirmation = .reset(scope)
-    }
-
     func confirm(_ request: Confirmation) {
         guard !busy, let home, home.tab == .settings else { return }
         confirmation = nil
         switch request {
-        case .reset(let scope):
-            guard destination == nil, scope == home.input?.settingsScope, !home.saving else { return }
-            start(.logout)
-        case .fullExport(let scope): start(.export(.complete, scope))
-        case .refreshDebug:
-            guard home.settings["debugMode"]?.flag == true else { return }
-            diagnostics.start()
-            Task { await home.refresh() }
         case .logout: start(.logout)
         case .period(let period): start(.period(period))
         case .backup(let action): start(.backup(action))
@@ -319,6 +281,7 @@ struct BackupSchedule {
     func start(_ action: Job) {
         guard !busy, let home else { return }
         let scope = home.input?.settingsScope
+        let preceding = backgroundTask
         job = action
         let form = login
         let backup = dav
@@ -330,7 +293,16 @@ struct BackupSchedule {
             defer {
                 runningJob = nil
                 job = nil
-                home.syncStatus.syncing = false
+                if home.syncStatus.syncing { home.syncStatus.syncing = false }
+            }
+            // A tap during a probe is accepted immediately. Do not start a
+            // second transfer or replay the tap into another page or account.
+            if let preceding {
+                await preceding.value
+                let latest = try? await database.settingsScope()
+                guard !Task.isCancelled, current == generation, let scope,
+                    scope == home.input?.settingsScope, scope == latest
+                else { return }
             }
             var message: String?
             var reload = false
@@ -341,34 +313,6 @@ struct BackupSchedule {
                     guard let scope, current == generation else { return }
                     try await database.logoutAndReset(matching: scope)
                     home.clearSession()
-                case .export(let mode, let expected):
-                    await finishSettingsWrites()
-                    guard current == generation, home.tab == .settings, destination == nil,
-                        let input = home.input, let ledgerID = home.currentLedgerID,
-                        expected == input.settingsScope
-                    else { return }
-                    let context = JSONExportContext(
-                        scope: expected, ledgerID: ledgerID, order: input.books.map(\.recordID),
-                        date: home.date.ms,
-                        period: home.period, online: home.syncStatus.online, syncing: home.syncStatus.syncing,
-                        lastError: home.syncStatus.error)
-                    let file = try await database.exportJSON(context, mode: mode, at: Date.now.ms)
-                    let prepared = try await LedgerShareFile.prepare(file)
-                    let latest = try await database.settingsScope()
-                    guard current == generation, home.tab == .settings, expected == home.input?.settingsScope,
-                        latest == expected
-                    else { return }
-                    jsonShare = prepared
-                    return
-                case .debug(let enabled):
-                    guard let scope else { return }
-                    try await database.setDebugMode(enabled, matching: scope)
-                    if !enabled { diagnostics.stop() }
-                    await home.refresh()
-                    if enabled, current == generation, home.settings["debugMode"]?.flag == true {
-                        confirmation = .refreshDebug
-                    }
-                    return
                 case .login:
                     home.syncStatus.syncing = true
                     try await database.signIn(form)
@@ -410,8 +354,6 @@ struct BackupSchedule {
                 }
             } catch {
                 message = (error as? TransferFailure)?.message ?? "操作失败，请检查网络及配置后重试"
-                if case .export = action { message = "导出失败，请检查本机存储空间和登录状态后重试。" }
-                if case .debug = action { message = "保存调试模式失败，请重试。" }
                 if action == .logout { message = "退出时清理本地数据失败，请重新打开应用后重试。" }
                 if action == .sync { home.syncStatus.error = message }
                 if (error as? TransferFailure)?.status == 401 && (action == .testAccount || action == .sync) {
@@ -509,15 +451,26 @@ struct BackupSchedule {
     }
 
     func tick(now: Date) async {
-        guard !busy, let home, let account = home.input?.account, !account.needsSetup, !home.saving else { return }
+        guard !busy, backgroundTask == nil, !Task.isCancelled else { return }
+        let work = Task { await self.performMaintenance(now: now) }
+        backgroundTask = work
+        defer { backgroundTask = nil }
+        await withTaskCancellationHandler {
+            await work.value
+        } onCancel: {
+            work.cancel()
+        }
+    }
+
+    private func performMaintenance(now: Date) async {
+        guard !Task.isCancelled, let home, let account = home.input?.account, !account.needsSetup, !home.saving
+        else { return }
         let online = home.syncStatus.online
         if schedule.update(account, now: now) {
             home.errorMessage = "建议手动备份：距离上次备份已超过 \(account.reminder) 天"
         }
         let expired = account.expiry.map { $0 <= now.ms } ?? false
         if account.username != nil && (expired || (online && validationNeeded && now >= checkAt)) {
-            validating = true
-            defer { validating = false }
             do {
                 await finishSettingsWrites()
                 try await database.validateSession(online: online)
@@ -538,12 +491,8 @@ struct BackupSchedule {
         guard online else { return }
         if let next = schedule.due, next <= now {
             schedule.advance(now)
-            validating = true
             home.syncStatus.syncing = true
-            defer {
-                validating = false
-                home.syncStatus.syncing = false
-            }
+            defer { home.syncStatus.syncing = false }
             try? await database.backup(.automatic)
             await home.refresh()
             await drafts()
@@ -570,17 +519,13 @@ struct BackupSchedule {
         firstPendingAt = nil
         let interval = active ? account.timing.foreground : account.timing.background
         checkAt = now.addingTimeInterval(Double(max(2, interval)))
-        validating = true
-        defer {
-            validating = false
-            home.syncStatus.syncing = false
-        }
+        let uploading = ready || (home.input?.queued ?? 0) > 0
+        if uploading { home.syncStatus.syncing = true }
+        defer { if uploading { home.syncStatus.syncing = false } }
         do {
-            let uploading = ready || (home.input?.queued ?? 0) > 0
-            home.syncStatus.syncing = uploading
             let changed = try await database.syncAccount(manual: false, checkVersion: !uploading)
             retry = SyncRetry()
-            home.syncStatus.error = nil
+            if home.syncStatus.error != nil { home.syncStatus.error = nil }
             if changed {
                 await home.refresh()
                 await drafts()

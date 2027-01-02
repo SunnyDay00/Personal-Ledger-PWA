@@ -64,7 +64,7 @@ class CacheParity(unittest.TestCase):
     def test_cache_is_separate_and_local(self):
         self.assertIn("db.images.clear()", legacy)
         self.assertIn("db.pending_uploads.put(", legacy)
-        self.assertIn("LocalTable.pendingUploads, .images", (core / "Migration.swift").read_text())
+        self.assertIn("LocalTable.pendingUploads, .images", (core / "LedgerDatabase.swift").read_text())
         self.assertIn("lastAccess", reader)
         self.assertLess(reader.index("let generation = imageCacheGeneration"), reader.index("try await load(request)"))
         self.assertIn("if generation == imageCacheGeneration", reader)

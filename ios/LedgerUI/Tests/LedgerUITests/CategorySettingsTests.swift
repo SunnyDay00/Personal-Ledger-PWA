@@ -18,8 +18,7 @@ private let editTime: Int64 = 1_800_000_000_000
             Issue.record("分类验收不应发出网络请求")
             throw LedgerFailure.unavailable
         })
-    let report = try await db.stage(from: HomeReviewSource())
-    try await db.activate(report)
+    try await HomeReviewSource().install(in: db)
     try await db.remember(.ledger(id))
     let input = try await db.homeInput()
     let book = try #require(input.selectedBook)

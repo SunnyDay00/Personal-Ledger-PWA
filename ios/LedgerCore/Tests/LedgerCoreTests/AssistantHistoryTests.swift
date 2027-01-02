@@ -4,7 +4,7 @@ import Testing
 
 @testable import LedgerCore
 
-@MainActor private final class HistorySource: LegacySource {
+@MainActor private final class HistorySource {
     let tables: [String: [SourceRecord]] = [
         "ledgers": [SourceRecord(id: "life", value: ["id": .string("life"), "name": .string("生活")])],
         "aiConfig": [SourceRecord(id: "main", value: ["id": .string("main"), "apiKey": .string("fixture")])],
@@ -59,24 +59,9 @@ import Testing
         ],
     ]
 
-    func inventory() async throws -> Inventory {
-        Inventory(
-            sources: [.init(name: "FinanceDB_v9", version: 50, counts: tables.mapValues(\.count))],
-            preferences: ["personal-ledger-ai-active-conversation": "a"])
-    }
-
-    func page(source: String, table: String, after: String?) async throws -> [SourceRecord] {
-        after == nil ? (tables[table] ?? []) : []
-    }
-
-    func chunk(source: String, table: String, id: String, offset: Int) async throws -> Data {
-        throw LedgerFailure.invalidRecord
-    }
-
     func open(_ folder: URL, key: SymmetricKey) async throws -> LedgerDatabase {
         let db = try LedgerDatabase(directory: folder, testKey: key)
-        let report = try await db.stage(from: self)
-        try await db.activate(report)
+        try await db.fillNativeFixture(tables, preferences: ["personal-ledger-ai-active-conversation": "a"])
         return db
     }
 }

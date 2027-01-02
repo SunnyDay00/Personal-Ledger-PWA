@@ -189,7 +189,7 @@ extension LedgerDatabase {
     }
 
     /// Switch to a new empty native dataset in the same transaction as local
-    /// cleanup. Keeping an active identity prevents a second legacy import.
+    /// cleanup. A subsequent launch reopens this first-run state.
     func resetDevice(_ identity: SyncIdentity) async throws {
         guard try syncIdentity() == identity else { throw LedgerFailure.sourceChanged }
         try storage.transaction {

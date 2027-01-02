@@ -15,16 +15,11 @@ old = (root / "components/SettingsView.tsx").read_text()
 page = (settings / "SettingsView.swift").read_text()
 model = (settings / "SettingsModel.swift").read_text()
 about = (settings / "AboutView.swift").read_text()
-panel = (settings / "DeviceDiagnostics.swift").read_text()
+security = (settings / "SecurityView.swift").read_text()
 device = (core / "DeviceSettings.swift").read_text()
-export = (core / "JSONExport.swift").read_text()
 reset = (core / "AccountSession.swift").read_text()
 shell = (ui / "LedgerShell.swift").read_text()
 logs = json.loads((core / "Resources/UpdateLogs.json").read_text())
-
-
-def strings(text):
-    return set(re.findall(r'"(\w+)"', text))
 
 
 class OtherSettingsChecks(unittest.TestCase):
@@ -37,9 +32,8 @@ class OtherSettingsChecks(unittest.TestCase):
         self.assertIn('.copy("Resources/UpdateLogs.json")', (core.parents[1] / "Package.swift").read_text())
         self.assertIn('Bundle.module.url(forResource: "UpdateLogs"', device)
         self.assertIn("LedgerRelease.history", about)
-        self.assertIn("LedgerRelease.history.map", export)
 
-    def test_about_view_and_reset_position(self):
+    def test_about_view(self):
         self.assertIn("SettingsView(model: model, state: model.preferences", shell)
         self.assertIn(".about", (ui / "Settings/SettingsView.swift").read_text().split("private var subpage:")[1].split("private func title(")[0])
         self.assertIn('case .about: "关于"', page)
@@ -49,88 +43,28 @@ class OtherSettingsChecks(unittest.TestCase):
         for value in ['LedgerIcon("Wallet", 40)', "width: 80, height: 80", "cornerRadius: 24",
                       "release.version", "release.date", "release.content[index]"]:
             self.assertIn(value, about)
-        self.assertIn("bg-red-500 text-white text-sm font-semibold", old)
-        self.assertIn('Text("退出并清空本地数据").font(.system(size: 14, weight: .semibold)).foregroundStyle(.white)', page)
 
-    def test_appstate_and_local_share(self):
-        contract = (root / "types.ts").read_text().split("interface AppState {")[1].split("}")[0]
-        keys = set(re.findall(r"^\s+(\w+)\??:", contract, flags=re.M))
-        source = export.split("var state: Fields = [")[1].split("let encoder =")[0]
-        actual = set(re.findall(r'"(\w+)": \.(?:records|object|number|string|count|bool)', source.split("if mode ==")[0]))
-        actual.update(re.findall(r'state\["(\w+)"\]', source))
-        self.assertEqual(actual, keys)
-        self.assertIn("exportToJson(state,", old)
-        self.assertIn("ledger_backup_", old)
-        self.assertIn('filename("ledger_backup"', export)
-        self.assertIn('suffix: "json"', export)
-        for value in ["rows(.ledgers)", "rows(.transactions)", "ordered(.categoryGroups)",
-                      "ordered(.categories)", "rows(.operationLogs)", "rows(.backupLogs)", "rows(.syncQueue).count",
-                      "claimed.insert", "try settingsScope() == context.scope", "account.expiry"]:
-            self.assertIn(value, export)
-        self.assertNotRegex(export, r"\.aiMessages|\.aiConversations|\.images|\.pendingUploads|URLSession|putSettings|storage.save")
-        self.assertIn("LedgerActivitySheet(file: file)", page)
-        file = (settings / "BookSettingsModel.swift").read_text()
-        self.assertIn(".completeFileProtection", file)
-        self.assertIn("deinit { try? FileManager.default.removeItem(at: folder)", file)
+    def test_only_about_remains_and_csv_and_restore_survive(self):
+        self.assertIn('row("Info", "关于", "", .about)', page)
+        for label in ["退出与重置", "退出并清空本地数据", "导出数据", "调试模式", "完整导出"]:
+            self.assertNotIn(label, page + model)
+        self.assertNotRegex(page + model + shell + device, r"debugMode|DiagnosticsOverlay|requestReset|fullExport|exportJSON")
+        self.assertFalse((settings / "DeviceDiagnostics.swift").exists())
+        self.assertFalse((core / "JSONExport.swift").exists())
+        self.assertIn("导出 CSV", (settings / "BookSettingsView.swift").read_text())
+        self.assertIn("Self.restoredPreferences(source", (core / "FirstRunBackup.swift").read_text())
         self.assertIn("await LedgerShareFile.cleanPreviousSession()", shell)
 
-    def test_default_and_explicit_export_are_separate(self):
-        self.assertIn("mode: JSONExportMode = .standard", export)
-        self.assertLess(page.index("移除凭据后导出"), page.index("完整导出（含凭据）"))
-        self.assertIn("state.start(.export(.standard, scope))", page)
-        self.assertIn("state.confirmation = .fullExport(scope)", page)
-        self.assertNotIn(".export(.complete", page)
-        self.assertIn("case .fullExport(let scope): start(.export(.complete, scope))", model)
-        self.assertIn("文件未加密", model)
-        self.assertIn("已有商品卡密", page)
-        self.assertIn("if mode == .complete, let error", export)
-        self.assertIn('log.filter { ["id", "timestamp", "type", "action", "status"]', export)
-        self.assertIn('if mode == .complete { ai["apiKey"]', export)
-        self.assertNotIn("JSONExportMode", (core / "Backup.swift").read_text() + (core / "CloudFormat.swift").read_text())
+    def test_maintenance_cannot_toggle_buttons(self):
+        self.assertIn("var busy: Bool { job != nil }", model)
+        self.assertNotIn("validating", model + page + security)
+        self.assertIn(".disabled(state.job != nil)", security)
+        self.assertIn(".disabled(state.original == nil || state.job != nil)", security)
+        self.assertIn("await preceding.value", model)
+        self.assertIn("current == generation", model.split("await preceding.value")[1].split("switch action")[0])
+        self.assertNotIn("job =", model.split("private func performMaintenance")[1])
 
-    def test_synthetic_credentials_against_swift_settings_keys(self):
-        # Apply the field sets declared by the Swift source to a synthetic snapshot.
-        body = export.split("static func initialSettings(version: String) -> Fields {")[1]
-        self.assertIn("var values = initialSettings(version: version)", body)
-        self.assertIn('values["authMode"] = .string("guest")', body)
-        defaults = set(re.findall(r'"(\w+)": \.', body.split("let extra:")[0]))
-        extra = strings(body.split("let extra: Set<String> = [")[1].split("]")[0])
-        private = strings(body.split("let privateKeys: Set<String> = [")[1].split("]")[0])
-        allowed = (defaults | extra) - private
-        ai_keys = strings(body.split("ai = ai.filter { [")[1].split("]")[0])
-        fixture = {"themeMode": "dark", "categoryRows": 6, "budget": {"enabled": True},
-                   "authSession": {"token": "fake-session"}, "webdavPass": "fake-password",
-                   "webdavUrl": "https://example.invalid/fake-path", "webdavUser": "fake-user",
-                   "cfConfig": {"apiToken": "fake-cloud"}, "unknown": "fake-secret",
-                   "aiConfig": {"model": "deepseek-v4-pro", "apiKey": "fake-key", "private": "fake-private"}}
-        original = json.dumps(fixture)
-        projected = {k: v for k, v in fixture.items() if k in allowed}
-        projected["aiConfig"] = {k: v for k, v in fixture["aiConfig"].items() if k in ai_keys}
-        self.assertNotIn("fake-", json.dumps(projected))
-        self.assertEqual(projected["aiConfig"], {"model": "deepseek-v4-pro"})
-        self.assertEqual(projected["budget"], {"enabled": True})
-        self.assertEqual(projected["categoryRows"], 6)
-        self.assertEqual(json.dumps(fixture), original)
-        self.assertIn("values.merge(saved)", body.split("if mode == .complete")[1])
-
-    def test_local_debug_and_memory_only_events(self):
-        self.assertIn('toggle("Terminal", "调试模式"', page)
-        self.assertNotIn("vConsole", page + panel)
-        self.assertIn("开启调试模式需要刷新页面生效。立即刷新？", model)
-        self.assertIn('SourceRecord(id: "debugMode"', device)
-        self.assertIn('settings["debugMode"] = .bool(enabled)', device)
-        self.assertIn("storage.transaction", device)
-        self.assertNotRegex(device, r"writeValidated|syncQueue|settingsUpdatedAt")
-        self.assertIn("records.count > 100", panel)
-        self.assertIn("func append(_ event: Event)", panel)
-        self.assertNotRegex(panel, r"WebKit|UserDefaults|URLSession|print\(|apiKey|\.username|\.transactions|\.note|\.errorMessage")
-        self.assertIn("diagnostics.stop()", model)
-        self.assertIn("DiagnosticsOverlay(model:", shell)
-
-    def test_reset_confirmation_and_scope(self):
-        self.assertIn("确认要退出并清空本地数据吗？", (root / "contexts/AppContext.tsx").read_text())
-        self.assertIn("state.requestReset()", page)
-        self.assertIn("confirmation = .reset(scope)", model)
+    def test_account_logout_stays_scoped(self):
         self.assertIn("云端数据保留，未同步数据会丢失", model)
         self.assertIn("scope == home.input?.settingsScope", model)
         self.assertIn("logoutAndReset(matching: scope)", model)

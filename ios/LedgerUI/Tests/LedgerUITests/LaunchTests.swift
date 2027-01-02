@@ -6,96 +6,63 @@ import UIKit
 @testable import LedgerCore
 @testable import LedgerUI
 
-@MainActor private final class OriginProbe: LegacySource {
-    var snapshot = Inventory(sources: [], preferences: [:], emptyOrigin: true)
-    var reads = 0
-    func inventory() async throws -> Inventory {
-        reads += 1
-        return snapshot
-    }
-    func page(source: String, table: String, after: String?) async throws -> [SourceRecord] {
-        throw LedgerFailure.invalidRecord
-    }
-    func chunk(source: String, table: String, id: String, offset: Int) async throws -> Data {
-        throw LedgerFailure.invalidRecord
-    }
-}
-
 @MainActor private func withUnopenedLedger(_ body: @MainActor (LedgerDatabase) async throws -> Void) async throws {
     let folder = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
     let db = try LedgerDatabase(
         directory: folder, testKey: SymmetricKey(size: .bits256),
         transfer: { _ in
-            Issue.record("迁移不得访问服务器")
+            Issue.record("本机启动不得访问服务器")
             throw LedgerFailure.unavailable
         })
     try await body(db)
 }
 
-@Test @MainActor func emptyOriginRequiresCurrentConfirmationAndASecondRead() async throws {
+@Test @MainActor func freshStoreOpensWelcomeDirectly() async throws {
     try await withUnopenedLedger { db in
-        let probe = OriginProbe()
-        guard case .confirmNew(let first) = try await db.inspectInstallation(from: probe) else {
-            Issue.record("没有显示新装确认")
+        let launch = LedgerLaunch(database: db) { nil }
+        await launch.startIfNeeded()
+        guard case .ready(let home) = launch.phase else {
+            Issue.record("全新安装应直接打开欢迎页")
             return
         }
-        let active = try await db.isActive()
-        #expect(!active)
-        probe.snapshot = Inventory(sources: [], preferences: ["lastLedgerId": "old"])
-        do {
-            try await db.confirmNewInstallation(first, from: probe)
-            Issue.record("出现旧数据痕迹后不得初始化")
-        } catch LedgerFailure.sourceChanged {}
-        do {
-            _ = try await db.inspectInstallation(from: probe)
-            Issue.record("残留偏好不能视为新装")
-        } catch LedgerFailure.noConfirmedSource {}
-        probe.snapshot = Inventory(sources: [], preferences: [:], emptyOrigin: true)
-        guard case .confirmNew(let second) = try await db.inspectInstallation(from: probe) else {
-            Issue.record("应重新确认新装")
-            return
-        }
-        do {
-            try await db.confirmNewInstallation(first, from: probe)
-            Issue.record("过时的确认不能生效")
-        } catch LedgerFailure.sourceChanged {}
-        try await db.confirmNewInstallation(second, from: probe)
-        let reads = probe.reads
-        guard case .active = try await db.inspectInstallation(from: probe) else {
-            Issue.record("已激活的本机数据集优先")
-            return
-        }
-        #expect(reads == probe.reads)
-        let settings = try await db.localSettings()
-        #expect(settings["isFirstRun"] == .bool(true))
+        #expect(home.onboarding?.screen == .intro && home.book == nil)
+        let scope = try await db.settingsScope()
+        try await db.openNativeStore()
+        let again = try await db.settingsScope()
+        #expect(scope == again)
+        let items = try await db.rows(.syncQueue)
+        #expect(items.isEmpty)
     }
 }
 
-@Test @MainActor func stagedUpgradeBlocksNewInstallAndRequiresItsOwnReport() async throws {
-    try await withUnopenedLedger { db in
-        let old = try HomeReviewSource()
-        guard case .review(let first) = try await db.inspectInstallation(from: old) else {
-            Issue.record("需展示迁移核对")
-            return
+extension LedgerDatabase {
+    fileprivate func createInterruptedState(staged: Bool) throws {
+        if staged { try storage.run("UPDATE identity SET staging='old' WHERE singleton=1") }
+        try storage.save("old", .ledgers, SourceRecord(id: "book", value: ["id": .string("book")]))
+    }
+
+    fileprivate func interruptedStateIntact(staged: Bool) throws -> Bool {
+        let old = try storage.records("old", .ledgers)
+        let pending = try storage.scalar("SELECT staging FROM identity WHERE singleton=1")
+        return old.first?.id == "book" && pending == (staged ? "old" : nil)
+    }
+}
+
+@Test @MainActor func stagingOrOrphanRecordsPreventEmptyStoreCreation() async throws {
+    for staged in [true, false] {
+        try await withUnopenedLedger { db in
+            try await db.createInterruptedState(staged: staged)
+            let launch = LedgerLaunch(database: db) { nil }
+            await launch.startIfNeeded()
+            guard case .stopped = launch.phase else {
+                Issue.record("不完整的本机库必须停止")
+                return
+            }
+            await launch.inspect()
+            let active = try await db.isActive()
+            let intact = try await db.interruptedStateIntact(staged: staged)
+            #expect(!active && intact)
         }
-        #expect(first.counts["ledgers"] == 2)
-        let active = try await db.isActive()
-        #expect(!active)
-        do {
-            _ = try await db.inspectInstallation(from: OriginProbe())
-            Issue.record("暂存副本存在时不得初始化")
-        } catch LedgerFailure.incomplete {}
-        guard case .review(let next) = try await db.inspectInstallation(from: old) else {
-            Issue.record("应能重新检查待激活副本")
-            return
-        }
-        do {
-            try await db.activate(first)
-            Issue.record("过时的核对报告不能激活")
-        } catch LedgerFailure.incomplete {}
-        try await db.activate(next)
-        let books = try await db.rows(.ledgers)
-        #expect(books.count == 2)
     }
 }
 

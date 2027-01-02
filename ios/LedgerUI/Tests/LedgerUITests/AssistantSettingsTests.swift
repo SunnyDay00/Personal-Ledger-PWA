@@ -16,8 +16,7 @@ import Testing
 ) async throws {
     let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
     let db = try LedgerDatabase(directory: directory, testKey: SymmetricKey(size: .bits256), transfer: send)
-    let report = try await db.stage(from: HomeReviewSource(assistant: legacy))
-    try await db.activate(report)
+    try await HomeReviewSource(assistant: legacy).install(in: db)
     let home = LedgerHomeModel(database: db)
     await home.refresh()
     home.select(.settings)

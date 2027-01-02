@@ -14,7 +14,7 @@ import Testing
 ) async throws {
     let folder = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
     let db = try LedgerDatabase(directory: folder, testKey: SymmetricKey(size: .bits256), transfer: send)
-    try await db.prepareConfirmedNewInstallation()
+    try await db.openNativeStore()
     let home = LedgerHomeModel(database: db)
     home.syncStatus.online = false
     await home.refresh()
@@ -60,10 +60,7 @@ func firstRunFixture() -> Data {
             try await db.createFirstLedger(name: "重复", matching: state.scope, at: Date.now.ms)
             Issue.record("首启已完成")
         } catch LedgerFailure.sourceChanged {}
-        do {
-            try await db.prepareConfirmedNewInstallation()
-            Issue.record("不得覆盖已有数据集")
-        } catch LedgerFailure.sourceChanged {}
+        try await db.openNativeStore()
         await home.refresh()
         #expect(home.book?.id == id && home.settings["isFirstRun"] == .bool(false))
         let books = try await db.rows(.ledgers)
@@ -75,19 +72,17 @@ func firstRunFixture() -> Data {
     }
 }
 
-@Test @MainActor func pendingUpgradeCannotBeReplacedWithAnEmptyGuest() async throws {
+@Test @MainActor func existingBooksNeverReenterOnboarding() async throws {
     let folder = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
-    let db = try LedgerDatabase(directory: folder, testKey: SymmetricKey(size: .bits256))
-    let report = try await db.stage(from: HomeReviewSource())
-    do {
-        try await db.prepareConfirmedNewInstallation()
-        Issue.record("待核对旧数据存在时不能重新初始化")
-    } catch LedgerFailure.busy {}
-    try await db.activate(report)
-    let home = LedgerHomeModel(database: db)
+    let key = SymmetricKey(size: .bits256)
+    let db = try LedgerDatabase(directory: folder, testKey: key)
+    try await HomeReviewSource().install(in: db)
+    let reopened = try LedgerDatabase(directory: folder, testKey: key)
+    try await reopened.openNativeStore()
+    let home = LedgerHomeModel(database: reopened)
     home.syncStatus.online = false
     await home.refresh()
-    #expect(home.onboarding == nil && home.book != nil)
+    #expect(home.onboarding == nil && home.book?.id == "life")
 }
 
 private actor SetupServer {
@@ -183,7 +178,7 @@ private actor SetupServer {
             #expect(settings["authSession"] == nil && settings["authMode"] == .string("guest"))
             #expect(settings["cfConfig"] == nil && settings["lastSyncVersion"] == .number(0))
             #expect(settings["backupAutoEnabled"] == .bool(false) && settings["enableCloudSync"] == .bool(false))
-            #expect(settings["debugMode"] == .bool(false))
+            #expect(settings["debugMode"] == nil)
             #expect(settings["webdavUrl"] == .string(dav ? "https://example.invalid" : ""))
             #expect(settings["webdavUser"] == .string(dav ? "sample" : ""))
             #expect(settings["webdavPass"] == .string(dav ? "sample-password" : ""))
@@ -206,21 +201,16 @@ private actor SetupServer {
     }
 }
 
-@Test @MainActor func standardAndCompleteExportsAreReadableByFirstRun() async throws {
-    try await withFirstRun { db, home, _ in
-        let scope = try #require(home.onboarding?.scope)
-        let file = try await db.prepareFirstRunBackup(firstRunFixture(), matching: scope)
-        let time = Date.now.ms
-        try await db.restoreFirstRunBackup(file, includeWebDAV: true, includeAIKey: true, at: time)
-        let current = try await db.settingsScope()
-        let context = JSONExportContext(
-            scope: current, ledgerID: "life", order: ["life", "spare"], date: time,
-            period: .week, online: false, syncing: false, lastError: nil)
-        let standard = try await db.exportJSON(context, at: time)
-        let full = try await db.exportJSON(context, mode: .complete, at: time)
-        for (bytes, complete) in [(standard.data, false), (full.data, true)] {
-            try await db.logoutAndReset()
-            let fresh = try await db.settingsScope()
+@Test @MainActor func existingBackupsWithAndWithoutCredentialsCanStillBeRestored() async throws {
+    for complete in [false, true] {
+        try await withFirstRun { db, home, _ in
+            let fresh = try #require(home.onboarding?.scope)
+            let time = Date.now.ms
+            var source = try JSONDecoder().decode(Fields.self, from: firstRunFixture())
+            if !complete {
+                source["settings"] = .object(["authMode": .string("guest"), "themeMode": .string("dark")])
+            }
+            let bytes = try JSONEncoder().encode(source)
             let value = try await db.prepareFirstRunBackup(bytes, matching: fresh)
             #expect(value.hasAIKey == complete && value.hasWebDAV == complete)
             try await db.restoreFirstRunBackup(value, at: time)

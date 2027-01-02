@@ -16,8 +16,7 @@ private let csvTime: Int64 = 1_791_691_200_000
             Issue.record("账本管理不应主动发起网络请求")
             throw LedgerFailure.unavailable
         })
-    let report = try await db.stage(from: HomeReviewSource())
-    try await db.activate(report)
+    try await HomeReviewSource().install(in: db)
     let input = try await db.homeInput()
     try await body(db, input)
 }

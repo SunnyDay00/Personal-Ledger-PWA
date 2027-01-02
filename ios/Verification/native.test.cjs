@@ -20,7 +20,7 @@ const app = read("NativeApp/LedgerApplication.swift");
 const ui = name => read("LedgerUI/Sources/LedgerUI/" + name + ".swift");
 const start = ui("Launch/LedgerLaunch");
 const launch = ui("Launch/LedgerRoot");
-const migration = read("LedgerCore/Sources/LedgerCore/Migration.swift");
+const database = read("LedgerCore/Sources/LedgerCore/LedgerDatabase.swift");
 const phases = name => objects["PBX" + name + "BuildPhase"];
 const phaseFiles = name => {
     const phase = target.buildPhases.map(p => phases(name)[p.value]).find(Boolean);
@@ -112,32 +112,26 @@ test("Local Swift products and all declared app resources exist", () => {
         assert.match(manifest, /\.iOS\("26\.0"\)/);
         assert.doesNotMatch(manifest, /\.package\(url:/);
         const copies = [...manifest.matchAll(/\.copy\("([^"]+)"\)/g)];
-        assert.ok(copies.length >= 5);
+        assert.ok(copies.length >= (name === "LedgerCore" ? 4 : 5));
         for (const [, path] of copies) assert.ok(existsSync(resolve(ios, name, "Sources", name, path)), path);
     }
     assert.match(launch, /LedgerShell\(model: home\)/);
     assert.doesNotMatch(ui("LedgerShell"), /page\(\.|hostOverlay|EmptyView/);
 });
 
-test("No automatic empty guest on failed, partial or interrupted migration", () => {
-    ordered(migration, "public func inspectInstallation()", "if try isActive()", "LegacyReader(resources: .module)",
-        "if inventory.confirmsEmptyOrigin", "!hasStagedCopy()", "SELECT record_id FROM records LIMIT 1", ".confirmNew(receipt)");
-    ordered(migration, "func confirmNewInstallation(_ receipt: UUID, from", "receipt == newInstallation",
-        "newInstallation = nil", "try await inspectOrigin(reader)", "inventory.confirmsEmptyOrigin", "try prepareConfirmedNewInstallation()");
-    ordered(start, "case .confirmNew(let receipt)", "phase = .newInstall(receipt)", "func confirmNew(",
-        "case .newInstall(let current)", "try await database.confirmNewInstallation(receipt)", "try await showHome");
-    assert.doesNotMatch(start.split("private func stop(")[1], /confirmNewInstallation|activate\(|showHome\(/);
-    assert.match(launch, /确认是新装，继续/);
+test("Launch reuses the native database and never opens a web container", () => {
+    ordered(start, "try await database.openNativeStore()", "try await showHome", "private func stop(");
+    assert.doesNotMatch(start + launch + database, /LegacyReader|WebKit|confirmNewInstallation|确认迁移|确认是新装/);
+    assert.doesNotMatch(database, /accountRequest\(|URLSession|syncAccount\(/);
+    assert.doesNotMatch(start.split("private func stop(")[1], /openNativeStore|showHome\(/);
 });
 
-test("Activation requires the reviewed report and discard is limited to staging", () => {
-    ordered(start, "case .review(let report)", "phase = .review(report)", "func activate(", "current == report",
-        "try await database.activate(report)", "try await showHome");
-    ordered(migration, "public func activate(", "pending.report == report", "SET active=staging, staging=NULL");
-    ordered(migration, "public func discardUnactivatedCopy(", "!isActive()", "dataset=(SELECT staging FROM identity");
-    assert.match(launch, /确认迁移并打开账本/);
-    assert.match(launch, /丢弃暂存副本并重新读取/);
-    assert.doesNotMatch(migration, /accountRequest\(|URLSession|syncAccount\(/);
+test("Only an empty native store can initialize, with no staging or orphan rows", () => {
+    ordered(database, "public func openNativeStore()", "if try isActive()", "try currentDataset()",
+        "throw LedgerFailure.incomplete", "return", "storage.transaction", "!isActive()",
+        "SELECT staging", "SELECT record_id FROM records LIMIT 1", "throw LedgerFailure.incomplete",
+        "try putSettings", "SET active=?", "AND active IS NULL AND staging IS NULL");
+    assert.doesNotMatch(database, /SET active=staging|DELETE FROM records/);
 });
 
 test("Cold and warm scene delivery consumes a request once before reading an image", () => {

@@ -4,10 +4,8 @@ import Testing
 
 @testable import LedgerCore
 
-@MainActor private final class Fixture: LegacySource {
+private struct Fixture {
     var bytes = Data([11, 22, 33])
-    var interrupted = false
-    var reads = 0
     let records: [String: [SourceRecord]] = [
         "ledgers": [SourceRecord(id: "l", value: ["id": .string("l"), "name": .string("示例")])],
         "categories": [
@@ -36,49 +34,56 @@ import Testing
                 ])
         ],
     ]
-    func inventory() async throws -> Inventory {
-        Inventory(
-            sources: [.init(name: "FinanceDB_v9", version: 50, counts: records.mapValues(\.count))],
-            preferences: ["personal-ledger-search-history": "[]"])
+}
+
+extension LedgerDatabase {
+    func fillNativeFixture(_ records: [String: [SourceRecord]], image: Data? = nil, preferences: [String: String])
+        throws
+    {
+        guard try !isActive() else { throw LedgerFailure.busy }
+        try openNativeStore()
+        let id = try activeID()
+        try storage.transaction {
+            try putSettings(["isFirstRun": .bool(false)], dataset: id)
+            for (key, raw) in preferences {
+                try storage.save(id, .preferences, SourceRecord(id: key, value: ["raw": .string(raw)]))
+            }
+            for (name, rows) in records {
+                guard let table = LocalTable(rawValue: name) else { throw LedgerFailure.invalidRecord }
+                for row in rows {
+                    try storage.save(id, table, row)
+                    if let count = row.bytes {
+                        guard let image, count == image.count else { throw LedgerFailure.corrupt }
+                        _ = try storage.part(id, table, row.id, offset: 0, storing: image)
+                    }
+                }
+            }
+            _ = try reconcile(id)
+        }
     }
-    func page(source: String, table: String, after: String?) async throws -> [SourceRecord] {
-        after == nil ? records[table] ?? [] : []
-    }
-    func chunk(source: String, table: String, id: String, offset: Int) async throws -> Data {
-        reads += 1
-        if interrupted { throw LedgerFailure.unavailable }
-        return bytes
+
+    fileprivate func fillLedger() throws {
+        let fixture = Fixture()
+        try fillNativeFixture(
+            fixture.records, image: fixture.bytes, preferences: ["personal-ledger-search-history": "[]"])
     }
 }
 
-@Test @MainActor func interruptionAndActivation() async throws {
+@Test @MainActor func nativeReopenPreservesImageAndPendingEdit() async throws {
     let folder = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
     let key = SymmetricKey(size: .bits256)
     let db = try LedgerDatabase(directory: folder, testKey: key)
     let fixture = Fixture()
-    fixture.interrupted = true
-    do {
-        _ = try await db.stage(from: fixture)
-        Issue.record("Unexpected success")
-    } catch LedgerFailure.unavailable {}
-    let active = try await db.isActive()
-    #expect(!active)
-    fixture.interrupted = false
-    let report = try await db.stage(from: fixture)
-    #expect(report.remoteOnlyAttachments == 1)
-    #expect(report.attachmentBytes == 3)
-    try await db.activate(report)
+    try await db.fillLedger()
     let reopened = try LedgerDatabase(directory: folder, testKey: key)
     let original = try await reopened.image(key: "pending")
     #expect(original == fixture.bytes)
     let pending = try await reopened.rows(.syncQueue)
     #expect(pending.count == 1)
-    let before = fixture.reads
-    do {
-        _ = try await reopened.stage(from: fixture)
-        Issue.record("Repeated migration")
-    } catch LedgerFailure.busy {}
-    #expect(fixture.reads == before)
+    let before = try await reopened.settingsScope()
+    try await reopened.openNativeStore()
+    let after = try await reopened.settingsScope()
+    #expect(before == after)
     do {
         try await reopened.apply(
             [
@@ -167,8 +172,7 @@ import Testing
 @Test @MainActor func navigationAndGuardedUndo() async throws {
     let folder = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
     let db = try LedgerDatabase(directory: folder, testKey: SymmetricKey(size: .bits256))
-    let report = try await db.stage(from: Fixture())
-    try await db.activate(report)
+    try await db.fillLedger()
     let before = try await db.rows(.syncQueue)
     try await db.remember(.ledger("l"))
     try await db.remember(.assistant(true))
@@ -217,8 +221,7 @@ import Testing
     let folder = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
     let key = SymmetricKey(size: .bits256)
     let db = try LedgerDatabase(directory: folder, testKey: key)
-    let report = try await db.stage(from: Fixture())
-    try await db.activate(report)
+    try await db.fillLedger()
     let before = try await db.rows(.syncQueue)
     for i in 0..<12 { _ = try await db.updateSearchHistory("词\(i)") }
     let terms = try await db.updateSearchHistory(" 词7 ")

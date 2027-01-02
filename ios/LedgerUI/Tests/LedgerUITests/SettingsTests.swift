@@ -106,8 +106,7 @@ private actor SettingsServer {
     let server = SettingsServer(mode)
     let database = try LedgerDatabase(
         directory: folder, testKey: SymmetricKey(size: .bits256), transfer: { try await server.receive($0) })
-    let report = try await database.stage(from: HomeReviewSource())
-    try await database.activate(report)
+    try await HomeReviewSource().install(in: database)
     let requests = await server.calls
     #expect(requests.isEmpty)
     try await body(database, server)
@@ -358,8 +357,7 @@ extension LedgerDatabase {
     let db = try LedgerDatabase(
         directory: FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString),
         testKey: SymmetricKey(size: .bits256), transfer: { try await server.receive($0) })
-    let report = try await db.stage(from: HomeReviewSource(pendingIcon: pendingImage))
-    try await db.activate(report)
+    try await HomeReviewSource(pendingIcon: pendingImage).install(in: db)
     try await db.signIn(fakeLogin())
     return (db, server)
 }

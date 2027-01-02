@@ -40,8 +40,7 @@ func reviewOperations() -> [SourceRecord] {
             Issue.record("操作历史验收不得发出网络请求")
             throw LedgerFailure.unavailable
         })
-    let report = try await db.stage(from: HomeReviewSource(operations: initial))
-    try await db.activate(report)
+    try await HomeReviewSource(operations: initial).install(in: db)
     try await body(db)
 }
 

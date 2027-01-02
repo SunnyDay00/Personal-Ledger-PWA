@@ -17,8 +17,7 @@ private let fullDay: Int64 = 86_400_000
             Issue.record("自动记录验收不应发起网络请求")
             throw LedgerFailure.unavailable
         })
-    let report = try await db.stage(from: HomeReviewSource())
-    try await db.activate(report)
+    try await HomeReviewSource().install(in: db)
     try await test(db)
 }
 

@@ -28,8 +28,10 @@ class SettingsChecks(unittest.TestCase):
         legacy = old.split("const renderMainContent")[1].split("showLedgerSelect &&")[0]
         native = settings.split("private var root:")[1]
         names = re.findall(r'<SettingsGroup title="([^"]+)"', legacy)
+        names.remove("退出与重置")
         self.assertEqual(names, re.findall(r'group\("([^"]+)"', native))
         pairs = re.findall(r'<SettingsItem\s+icon="(\w+)"\s+label="([^"]+)"', legacy)
+        pairs.remove(("Download", "导出数据 (JSON)"))
         self.assertGreater(len(pairs), 10)
         self.assertEqual(pairs, re.findall(r'row\(\s*"(\w+)",\s*"([^"]+)"', native))
         self.assertIn("safe.top + 72 + 16", settings)

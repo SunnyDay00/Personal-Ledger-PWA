@@ -10,8 +10,7 @@ private let changeTime: Int64 = 1_800_000_000_000
 @MainActor private func managementDatabase(_ folder: URL, key: SymmetricKey) async throws -> LedgerDatabase {
     let db = try LedgerDatabase(directory: folder, testKey: key)
     let source = try HomeReviewSource()
-    let report = try await db.stage(from: source)
-    try await db.activate(report)
+    try await source.install(in: db)
     return db
 }
 

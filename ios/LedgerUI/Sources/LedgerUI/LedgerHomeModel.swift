@@ -241,11 +241,7 @@ public struct LedgerSyncStatus: Sendable {
             }
             if input == nil {
                 assistant = next.preferences["personal-ledger-stats-mode"] == "ai"
-                if next.settings["debugMode"]?.flag == true && next.settings["isFirstRun"]?.flag != true {
-                    preferences.diagnostics.start()
-                }
             }
-            if next.settings["debugMode"]?.flag != true { preferences.diagnostics.stop() }
             if next.settings["isFirstRun"]?.flag == true, let scope = next.settingsScope {
                 if onboarding?.scope != scope {
                     onboarding?.close()

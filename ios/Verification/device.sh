@@ -16,8 +16,12 @@ test -f "$app/PersonalLedger"
 test ! -e "$app/public"
 test ! -e "$app/embedded.mobileprovision"
 test ! -e "$app/_CodeSignature"
-test -z "$(find "$app" \( -name '*.xctest' -o -name 'HomeReview.json' -o -iname '*capacitor*' \) -print)"
-for asset in LegacyReader.js Schema.sql Lucide.json CategoryIcons.json; do
+test -z "$(find "$app" \( -name '*.xctest' -o -name 'HomeReview.json' -o -iname '*capacitor*' -o -iname '*.js' -o -iname '*.html' \) -print)"
+if otool -L "$app/PersonalLedger" | grep -q 'WebKit.framework'; then
+  echo '原生启动不应依赖 WebKit'
+  exit 1
+fi
+for asset in Schema.sql Lucide.json CategoryIcons.json; do
   test -n "$(find "$app" -name "$asset" -print -quit)"
 done
 /usr/bin/zip -qry PersonalLedger-iOS26-unsigned.ipa Payload

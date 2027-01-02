@@ -18,17 +18,35 @@ public struct FirstRunBackup: Sendable, Identifiable, CustomStringConvertible, C
 }
 
 extension LedgerDatabase {
+    // Restore only known preferences. Credentials are reviewed separately.
+    private static func restoredPreferences(_ source: Fields, version: String) -> Fields {
+        var settings = initialSettings(version: version)
+        let excluded: Set<String> = [
+            "webdavUrl", "webdavUser", "webdavPass", "enableCloudSync", "backupAutoEnabled",
+            "lastSyncVersion", "settingsUpdatedAt", "lastAutoBackupTime", "isFirstRun", "searchHistory",
+            "authMode", "version",
+        ]
+        for (key, value) in source
+        where !excluded.contains(key) && (settings[key] != nil || key == "imageCacheLimit") {
+            settings[key] = value
+        }
+        settings["aiConfig"] = .object([
+            "id": .string("main"), "provider": .string("deepseek"),
+            "model": source["aiConfig"]?.object?["model"] ?? .string(AssistantChoice.flash.rawValue),
+        ])
+        return settings
+    }
+
     public func prepareFirstRunBackup(_ bytes: Data, matching scope: SettingsScope) throws -> FirstRunBackup {
         try requireFirstRun(scope)
         guard let version = LedgerRelease.history.first?.version else { throw LedgerFailure.corrupt }
         let payload = try JSONDecoder().decode(Fields.self, from: bytes)
         if let settings = payload["settings"], settings.object == nil { throw LedgerFailure.invalidRecord }
         let source = payload["settings"]?.object ?? [:]
-        var settings = Self.exportSettings(source, version: version, mode: .standard)
+        var settings = Self.restoredPreferences(source, version: version)
         // Device choices, auth credentials, sync revisions and automatic uploads never
         // come from a file. There is no login or external request on this path.
         let device = try localSettings()
-        settings["debugMode"] = device["debugMode"] ?? .bool(false)
         settings["searchHistory"] = device["searchHistory"] ?? .array([])
         settings["backupAutoEnabled"] = .bool(false)
         settings["enableCloudSync"] = .bool(false)
