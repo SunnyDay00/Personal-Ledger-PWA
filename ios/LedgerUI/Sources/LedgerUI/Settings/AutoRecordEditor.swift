@@ -12,7 +12,15 @@ struct AutoRecordEditor: View {
     private let panel = Color.pair(0xf2f2f7, 0x09090b)
     private let rounded = RoundedRectangle(cornerRadius: 12)
 
+    // Observe dismissal here, independently of the parent geometry and the
+    // ledger refresh that follows a successful asynchronous save.
     var body: some View {
+        if state.presenting {
+            editor.transition(.opacity)
+        }
+    }
+
+    private var editor: some View {
         let shape = RoundedRectangle(cornerRadius: 24)
         ZStack {
             Color.black.opacity(0.3).background(.ultraThinMaterial).ignoresSafeArea()

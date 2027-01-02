@@ -5,6 +5,7 @@ public struct LedgerShell: View {
     @Bindable private var model: LedgerHomeModel
     private let publishShortcuts: Bool
     @State private var selection = HomeSelection()
+    @State private var keyboardVisible = false
     @Environment(\.scenePhase) private var phase
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     private var slideEntry: Bool { model.settings["enableAnimations"]?.flag == true && !reduceMotion }
@@ -55,9 +56,9 @@ public struct LedgerShell: View {
                     CategoryPanels(model: model, state: state, catalog: catalog, safe: safe)
                         .ignoresSafeArea(.container, edges: .vertical).zIndex(5)
                 }
-                if model.tab == .settings, let state = model.preferences.autoRecords, state.presenting {
+                if model.tab == .settings, let state = model.preferences.autoRecords {
                     AutoRecordEditor(state: state, accent: Color(uiColor: model.tint), safe: safe)
-                        .ignoresSafeArea(.container, edges: .vertical).transition(.opacity).zIndex(5)
+                        .ignoresSafeArea(.container, edges: .vertical).zIndex(5)
                 }
                 if model.tab == .settings, let state = model.preferences.shortcuts, state.presenting {
                     ShortcutEditor(state: state, accent: Color(uiColor: model.tint))
@@ -87,6 +88,13 @@ public struct LedgerShell: View {
             await model.preferences.run()
         }
         .task { await model.preferences.monitor() }
+        // Like the original iOS bar, stay hidden through the entire keyboard dismissal.
+        .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardWillShowNotification)) { _ in
+            keyboardVisible = true
+        }
+        .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardDidHideNotification)) { _ in
+            keyboardVisible = false
+        }
         .onChange(of: model.homeMenu, initial: true) { _, menu in
             guard publishShortcuts, let menu else { return }
             UIApplication.shared.shortcutItems = menu.map { $0.item }
@@ -168,7 +176,7 @@ public struct LedgerShell: View {
     }
 
     private func bottomBar(book: HomeBook, width: CGFloat) -> some View {
-        let hidden = model.routes.hidesBar || model.assistantKeyboardVisible
+        let hidden = model.routes.hidesBar || model.assistantKeyboardVisible || keyboardVisible
         // The parent geometry is safe-area width. Only the bottom anchor uses the host edge.
         return NativeBottomBar(
             model: model, selectedTab: model.tab, assistant: model.assistant,

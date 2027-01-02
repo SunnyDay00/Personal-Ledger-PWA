@@ -640,6 +640,7 @@ final class HomeReview: XCTestCase {
         await state.finishJob()
         try await Task.sleep(for: .milliseconds(500))
         state.navigate(.export)
+        try await settle(window)
         let scope = try XCTUnwrap(state.exportOptions)
         try await record("83-默认移除凭据和可选完整导出", window, model)
         state.exportOptions = nil
@@ -738,6 +739,20 @@ final class HomeReview: XCTestCase {
         let renderer = UIGraphicsImageRenderer(bounds: window.bounds)
         let image = renderer.image { _ in
             XCTAssertTrue(window.drawHierarchy(in: window.bounds, afterScreenUpdates: true))
+        }
+        if name.hasPrefix("53-") || name.hasPrefix("54-") {
+            // These light-mode list screens must no longer have the editor's
+            // full-screen dimming layer. Check the rendered top inset, not just the model.
+            let raster = try XCTUnwrap(image.cgImage)
+            let swatch = try XCTUnwrap(
+                raster.cropping(to: CGRect(x: raster.width / 2, y: 12, width: 8, height: 8)))
+            let sample = try XCTUnwrap(
+                CGContext(
+                    data: nil, width: 1, height: 1, bitsPerComponent: 8, bytesPerRow: 1,
+                    space: CGColorSpaceCreateDeviceGray(), bitmapInfo: CGImageAlphaInfo.none.rawValue))
+            sample.draw(swatch, in: CGRect(x: 0, y: 0, width: 1, height: 1))
+            let luminance = try XCTUnwrap(sample.data).load(as: UInt8.self)
+            XCTAssertGreaterThan(luminance, 210, "自动记录编辑器仍遮挡列表，场景 " + name)
         }
         let file = XCTAttachment(data: try XCTUnwrap(image.pngData()), uniformTypeIdentifier: "public.png")
         file.name = name

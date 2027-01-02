@@ -200,6 +200,9 @@ test("Native navigation owns the subpages and tab transitions leave the glass ba
     const shell = ui("LedgerShell");
     ordered(shell, "content(book: book", "value: model.tab", "bottomBar(book:", "value: model.routes.surface");
     assert.match(shell, /accessibilityReduceMotion/);
+    ordered(shell, "keyboardWillShowNotification", "keyboardVisible = true", "keyboardDidHideNotification", "keyboardVisible = false");
+    assert.match(shell, /model.routes.hidesBar .*\|\| keyboardVisible/);
+    assert.match(ui("Settings/AutoRecordEditor"), /if state.presenting \{/);
     assert.match(shell, /transaction.disablesAnimations = true/);
     for (const name of ["HomeView", "Statistics/StatisticsView"]) {
         assert.doesNotMatch(ui(name), /appeared \? 0 : viewport.size.height/);
