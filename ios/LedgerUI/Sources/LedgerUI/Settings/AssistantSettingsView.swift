@@ -12,7 +12,7 @@ struct AssistantSettingsView: View {
     private let green = Color.pair(0x15803d, 0x86efac)
     private let red = Color.pair(0xdc2626, 0xfca5a5)
     private let redBackground = Color.pair(0xfef2f2, 0x450a0a)
-    private var value: Binding<String> { Binding(get: { editor.draft }, set: editor.edit) }
+    private var value: Binding<String> { Binding(get: { editor.draft }, set: { editor.edit($0) }) }
 
     var body: some View {
         if editor.loading {

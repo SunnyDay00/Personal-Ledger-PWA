@@ -246,15 +246,17 @@ private struct LotInput: View {
     var body: some View {
         HStack(spacing: 4) {
             step(-1)
-            TextField("0", text: Binding(get: { buffer ?? (value == 0 ? "" : EntryDraft.raw(value)) }, set: edit))
-                .keyboardType(cards ? .numberPad : .decimalPad)
-                .focused(focus, equals: lot.id)
-                .onChange(of: focus.wrappedValue) { _, next in if next != lot.id { buffer = nil } }
-                .multilineTextAlignment(.center).font(.system(size: 14)).monospacedDigit()
-                .frame(width: cards ? 56 : 64, height: size)
-                .background(Color.panel, in: RoundedRectangle(cornerRadius: 8))
-                .overlay(RoundedRectangle(cornerRadius: 8).strokeBorder(Color.border))
-                .accessibilityLabel("批次数量")
+            TextField(
+                "0", text: Binding(get: { buffer ?? (value == 0 ? "" : EntryDraft.raw(value)) }, set: { edit($0) })
+            )
+            .keyboardType(cards ? .numberPad : .decimalPad)
+            .focused(focus, equals: lot.id)
+            .onChange(of: focus.wrappedValue) { _, next in if next != lot.id { buffer = nil } }
+            .multilineTextAlignment(.center).font(.system(size: 14)).monospacedDigit()
+            .frame(width: cards ? 56 : 64, height: size)
+            .background(Color.panel, in: RoundedRectangle(cornerRadius: 8))
+            .overlay(RoundedRectangle(cornerRadius: 8).strokeBorder(Color.border))
+            .accessibilityLabel("批次数量")
             step(1)
         }
     }

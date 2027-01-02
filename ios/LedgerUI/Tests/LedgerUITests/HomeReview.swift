@@ -13,8 +13,13 @@ import XCTest
     let icon: Data
 
     init(assistant: Bool = false, pendingIcon: Bool = false, operations: [SourceRecord] = []) throws {
-        let records = try XCTUnwrap(Bundle.module.url(forResource: "HomeReview", withExtension: "json"))
-        let image = try XCTUnwrap(Bundle.module.url(forResource: "ReviewImage", withExtension: "png"))
+        #if SWIFT_PACKAGE
+            let resources = Bundle.module
+        #else
+            let resources = Bundle(for: HomeReview.self)
+        #endif
+        let records = try XCTUnwrap(resources.url(forResource: "HomeReview", withExtension: "json"))
+        let image = try XCTUnwrap(resources.url(forResource: "ReviewImage", withExtension: "png"))
         icon = try Data(contentsOf: image)
         let source = try JSONDecoder().decode([String: [Fields]].self, from: Data(contentsOf: records))
         var converted = try source.mapValues { rows in
@@ -108,13 +113,24 @@ import XCTest
 }
 
 final class HomeReview: XCTestCase {
-    @MainActor func testHomeAndOverlaysOnDevice() async throws {
-        guard
-            let scene = UIApplication.shared.connectedScenes.compactMap({ $0 as? UIWindowScene })
+    @MainActor private static func frontScene() async throws -> UIWindowScene {
+        for _ in 0..<100 {
+            if let scene = UIApplication.shared.connectedScenes.compactMap({ $0 as? UIWindowScene })
                 .first(where: { $0.activationState == .foregroundActive })
-        else {
-            throw XCTSkip("需要前台 iOS 26 应用测试宿主，未生成验收截图。")
+            {
+                return scene
+            }
+            try await Task.sleep(for: .milliseconds(100))
         }
+        #if SWIFT_PACKAGE
+            throw XCTSkip("截图需要 PersonalLedgerReview 前台测试宿主")
+        #else
+            throw LedgerFailure.unavailable
+        #endif
+    }
+
+    @MainActor func testHomeAndOverlaysOnDevice() async throws {
+        let scene = try await Self.frontScene()
         let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         defer { try? FileManager.default.removeItem(at: directory) }
         let source = try HomeReviewSource(pendingIcon: true)
@@ -123,8 +139,12 @@ final class HomeReview: XCTestCase {
         let host = UIHostingController(rootView: shell)
         let window = UIWindow(windowScene: scene)
         window.rootViewController = host
-        window.isHidden = false
-        defer { window.isHidden = true }
+        let previous = scene.keyWindow
+        window.makeKeyAndVisible()
+        defer {
+            window.isHidden = true
+            previous?.makeKey()
+        }
         let initial = try XCTUnwrap(model.timeline)
         XCTAssertEqual(initial.income, 100)
         XCTAssertEqual(initial.expense, 30)
@@ -258,10 +278,7 @@ final class HomeReview: XCTestCase {
     }
 
     @MainActor func testAssistantOfflineOnDevice() async throws {
-        guard
-            let scene = UIApplication.shared.connectedScenes.compactMap({ $0 as? UIWindowScene })
-                .first(where: { $0.activationState == .foregroundActive })
-        else { throw XCTSkip("需要前台 iOS 26 测试宿主") }
+        let scene = try await Self.frontScene()
         let folder = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         defer { try? FileManager.default.removeItem(at: folder) }
         let model = try await HomeReviewSource(assistant: true).makeModel(directory: folder)
@@ -271,8 +288,12 @@ final class HomeReview: XCTestCase {
         window.overrideUserInterfaceStyle = .light
         window.rootViewController = UIHostingController(
             rootView: LedgerShell(model: model, publishShortcuts: false))
-        window.isHidden = false
-        defer { window.isHidden = true }
+        let previous = scene.keyWindow
+        window.makeKeyAndVisible()
+        defer {
+            window.isHidden = true
+            previous?.makeKey()
+        }
         try await record("25-助手离线对话和依据", window, model)
         XCTAssertTrue(model.chat.ready)
         XCTAssertFalse(model.chat.online)
@@ -467,10 +488,7 @@ final class HomeReview: XCTestCase {
     }
 
     @MainActor func testOperationHistoryOnDevice() async throws {
-        guard
-            let scene = UIApplication.shared.connectedScenes.compactMap({ $0 as? UIWindowScene })
-                .first(where: { $0.activationState == .foregroundActive })
-        else { throw XCTSkip("需要前台 iOS 26 测试宿主") }
+        let scene = try await Self.frontScene()
         let folder = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         defer { try? FileManager.default.removeItem(at: folder) }
         let model = try await HomeReviewSource(operations: reviewOperations()).makeModel(directory: folder)
@@ -480,8 +498,12 @@ final class HomeReview: XCTestCase {
         let window = UIWindow(windowScene: scene)
         window.rootViewController = UIHostingController(
             rootView: LedgerShell(model: model, publishShortcuts: false))
-        window.isHidden = false
-        defer { window.isHidden = true }
+        let previous = scene.keyWindow
+        window.makeKeyAndVisible()
+        defer {
+            window.isHidden = true
+            previous?.makeKey()
+        }
         window.overrideUserInterfaceStyle = .light
         try await record("61-操作历史六类记录和兼容项", window, model)
         window.overrideUserInterfaceStyle = .dark
@@ -569,10 +591,7 @@ final class HomeReview: XCTestCase {
     }
 
     @MainActor func testMissingShortcutOnDevice() async throws {
-        guard
-            let scene = UIApplication.shared.connectedScenes.compactMap({ $0 as? UIWindowScene })
-                .first(where: { $0.activationState == .foregroundActive })
-        else { throw XCTSkip("需要前台 iOS 26 测试宿主") }
+        let scene = try await Self.frontScene()
         try await withShortcutDatabase { db in
             try await seedMissingShortcut(db)
             let model = LedgerHomeModel(database: db)
@@ -583,8 +602,12 @@ final class HomeReview: XCTestCase {
             let window = UIWindow(windowScene: scene)
             window.rootViewController = UIHostingController(
                 rootView: LedgerShell(model: model, publishShortcuts: false))
-            window.isHidden = false
-            defer { window.isHidden = true }
+            let previous = scene.keyWindow
+            window.makeKeyAndVisible()
+            defer {
+                window.isHidden = true
+                previous?.makeKey()
+            }
             XCTAssertEqual(model.input?.shortcutCount, 1)
             XCTAssertEqual(model.homeMenu, [])
             try await self.record("77-已删除账本快捷方式失效", window, model)
@@ -629,18 +652,19 @@ final class HomeReview: XCTestCase {
     }
 
     @MainActor func testOnboardingOnDevice() async throws {
-        guard
-            let scene = UIApplication.shared.connectedScenes.compactMap({ $0 as? UIWindowScene })
-                .first(where: { $0.activationState == .foregroundActive })
-        else { throw XCTSkip("需要前台 iOS 26 测试宿主") }
+        let scene = try await Self.frontScene()
         try await withFirstRun { _, model, url in
             let state = try XCTUnwrap(model.onboarding)
             let window = UIWindow(windowScene: scene)
             window.rootViewController = UIHostingController(
                 rootView: LedgerShell(model: model, publishShortcuts: false))
             window.overrideUserInterfaceStyle = .light
-            window.isHidden = false
-            defer { window.isHidden = true }
+            let previous = scene.keyWindow
+            window.makeKeyAndVisible()
+            defer {
+                window.isHidden = true
+                previous?.makeKey()
+            }
             try await self.record("86-欢迎页浅色", window, model)
             window.overrideUserInterfaceStyle = .dark
             try await self.record("87-欢迎页深色", window, model)
@@ -692,7 +716,7 @@ final class HomeReview: XCTestCase {
         let image = renderer.image { _ in
             XCTAssertTrue(window.drawHierarchy(in: window.bounds, afterScreenUpdates: true))
         }
-        let file = XCTAttachment(image: image)
+        let file = XCTAttachment(data: try XCTUnwrap(image.pngData()), uniformTypeIdentifier: "public.png")
         file.name = name
         file.lifetime = .keepAlways
         add(file)

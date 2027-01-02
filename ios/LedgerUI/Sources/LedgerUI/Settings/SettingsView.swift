@@ -281,7 +281,7 @@ struct SettingsView: View {
     private func toggle(
         _ icon: String, _ title: String, _ on: Bool, _ caption: String = "", change: @escaping (Bool) -> Void
     ) -> some View {
-        Toggle(isOn: Binding(get: { on }, set: change)) { label(icon, title, caption) }
+        Toggle(isOn: Binding(get: { on }, set: { change($0) })) { label(icon, title, caption) }
             .padding(.horizontal, 16).frame(minHeight: 60)
     }
 }

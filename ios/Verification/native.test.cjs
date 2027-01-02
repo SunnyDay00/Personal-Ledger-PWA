@@ -1,7 +1,7 @@
 // Parse the project with the repository's local tools. No builds, network or real accounts.
 const test = require("node:test");
 const assert = require("node:assert/strict");
-const { readFileSync, existsSync } = require("node:fs");
+const { readFileSync, existsSync, readdirSync } = require("node:fs");
 const { resolve } = require("node:path");
 const { DOMParser } = require("@xmldom/xmldom");
 const plist = require("plist");
@@ -39,7 +39,8 @@ function ordered(source, ...parts) {
 }
 
 test("Shared scheme, product and both configurations point at the native application", () => {
-    assert.equal(root.targets.length, 1);
+    assert.equal(root.targets.length, 2);
+    assert.deepEqual(target.dependencies, []);
     assert.equal(target.name, "PersonalLedger");
     const product = objects.PBXFileReference[target.productReference];
     assert.equal(product.path, "PersonalLedger.app");
@@ -161,4 +162,31 @@ test("Legacy entry fields reach a new editable draft without saving", () => {
         "entryTarget = named.recordID", "entryPrefill = request.prefill");
     ordered(ui("Entry/EntryDraft"), "original == nil ? prefill : nil", "seed?.note", "seed?.amount", "seed?.categoryName");
     assert.doesNotMatch(parser + app + start, /saveEntry|saveFromEntry|apply\(|syncAccount|\.submit\(/);
+});
+
+test("All Swift checks use an iOS simulator test bundle hosted by the original application target", () => {
+    const id = root.targets[1].value;
+    const tests = objects.PBXNativeTarget[id];
+    assert.equal(tests.name, "LedgerReviewTests");
+    assert.equal(objects.PBXTargetDependency[tests.dependencies[0].value].target, targetID);
+    for (const config of configs(tests)) {
+        assert.equal(config.buildSettings.SUPPORTED_PLATFORMS, "iphonesimulator");
+        assert.equal(config.buildSettings.TEST_HOST, '"$(BUILT_PRODUCTS_DIR)/PersonalLedger.app/PersonalLedger"');
+    }
+    const references = phaseName => {
+        const phases = objects["PBX" + phaseName + "BuildPhase"];
+        const phase = tests.buildPhases.map(p => phases[p.value]).find(Boolean);
+        return phase.files.map(f => objects.PBXFileReference[objects.PBXBuildFile[f.value].fileRef].path).sort();
+    };
+    const allTests = ["LedgerCore", "LedgerUI"].flatMap(name => {
+        const folder = name + "/Tests/" + name + "Tests";
+        return readdirSync(resolve(ios, folder)).filter(s => s.endsWith(".swift")).map(s => folder + "/" + s);
+    });
+    assert.deepEqual(references("Sources"), allTests.sort());
+    assert.deepEqual(references("Resources").map(s => s.split("/").pop()), ["HomeReview.json", "ReviewImage.png"]);
+    const scheme = new DOMParser().parseFromString(
+        read("PersonalLedger.xcodeproj/xcshareddata/xcschemes/PersonalLedgerReview.xcscheme"), "application/xml");
+    const entry = scheme.getElementsByTagName("TestableReference")[0];
+    assert.equal(entry.getAttribute("skipped"), "NO");
+    assert.equal(entry.getElementsByTagName("BuildableReference")[0].getAttribute("BlueprintIdentifier"), id);
 });

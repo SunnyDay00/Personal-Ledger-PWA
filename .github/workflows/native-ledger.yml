@@ -24,6 +24,8 @@ jobs:
         run: |
           xcodebuild -version
           xcodebuild -version | grep -E '^Xcode 26[.]'
+      - name: iOS 26 模拟器验收
+        run: bash ios/Verification/simulator.sh
       - name: 编译并检查未签名原生应用
         run: bash ios/Verification/device.sh
       - uses: actions/upload-artifact@v4
@@ -31,4 +33,13 @@ jobs:
           name: PersonalLedger-iOS26-unsigned
           path: ${{ runner.temp }}/native-device/PersonalLedger-iOS26-unsigned.ipa
           if-no-files-found: error
+          retention-days: 7
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: PersonalLedger-iOS26-review
+          path: |
+            ${{ runner.temp }}/native-review/attachments
+            ${{ runner.temp }}/native-review/summary.json
+          if-no-files-found: ignore
           retention-days: 7
