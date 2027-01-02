@@ -13,7 +13,11 @@ def expected_cases(root):
     labels = re.findall(r'try await (?:self\.)?record\("(\d+-[^"]+)"', source)
     if [int(s.split("-")[0]) for s in labels] != list(range(1, 98)):
         raise ValueError("验收场景编号不连续")
-    return swift + hosted, labels
+    gestures = (root / "Verification/UITests/BottomBarUITests.swift").read_text()
+    ui = len(re.findall(r'@MainActor func test\w+\(', gestures))
+    if ui == 0:
+        raise ValueError("缺少底栏手势测试")
+    return swift + hosted + ui, labels
 
 
 def validate(out):
@@ -29,7 +33,7 @@ def validate(out):
     images = {}
     for entry in entries:
         title = entry.get("suggestedHumanReadableName", "")
-        match = re.search(r"(?<!\d)(\d\d)-", title)
+        match = re.match(r"(\d\d)-", title)
         if not match:
             continue
         number = int(match.group(1))

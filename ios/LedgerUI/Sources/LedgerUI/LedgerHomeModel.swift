@@ -3,7 +3,7 @@ import Observation
 import SwiftUI
 import UIKit
 
-public enum LedgerTab: String { case home, stats, ledgers, settings }
+public enum LedgerTab: String, Sendable { case home, stats, ledgers, settings }
 public enum LedgerOverlay {
     case add(LedgerEntryType)
     case edit(Fields)

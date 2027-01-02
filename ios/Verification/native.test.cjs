@@ -39,7 +39,7 @@ function ordered(source, ...parts) {
 }
 
 test("Shared scheme, product and both configurations point at the native application", () => {
-    assert.equal(root.targets.length, 2);
+    assert.equal(root.targets.length, 3);
     assert.deepEqual(target.dependencies, []);
     assert.equal(target.name, "PersonalLedger");
     const product = objects.PBXFileReference[target.productReference];
@@ -164,7 +164,7 @@ test("Legacy entry fields reach a new editable draft without saving", () => {
     assert.doesNotMatch(parser + app + start, /saveEntry|saveFromEntry|apply\(|syncAccount|\.submit\(/);
 });
 
-test("All Swift checks use an iOS simulator test bundle hosted by the original application target", () => {
+test("Package checks use an iOS simulator test bundle hosted by the original application target", () => {
     const id = root.targets[1].value;
     const tests = objects.PBXNativeTarget[id];
     assert.equal(tests.name, "LedgerReviewTests");
@@ -189,6 +189,25 @@ test("All Swift checks use an iOS simulator test bundle hosted by the original a
     const entry = scheme.getElementsByTagName("TestableReference")[0];
     assert.equal(entry.getAttribute("skipped"), "NO");
     assert.equal(entry.getElementsByTagName("BuildableReference")[0].getAttribute("BlueprintIdentifier"), id);
+});
+
+test("Only the simulator review scheme drives the app with XCUITest", () => {
+    const id = root.targets[2].value;
+    const tests = objects.PBXNativeTarget[id];
+    assert.equal(tests.name, "LedgerGestureTests");
+    assert.equal(tests.productType, '"com.apple.product-type.bundle.ui-testing"');
+    assert.equal(objects.PBXTargetDependency[tests.dependencies[0].value].target, targetID);
+    for (const config of configs(tests)) {
+        assert.equal(config.buildSettings.SUPPORTED_PLATFORMS, "iphonesimulator");
+        assert.equal(config.buildSettings.TEST_TARGET_NAME, target.name);
+    }
+    const scheme = new DOMParser().parseFromString(
+        read("PersonalLedger.xcodeproj/xcshareddata/xcschemes/PersonalLedgerReview.xcscheme"), "application/xml");
+    const entry = scheme.getElementsByTagName("TestableReference")[1];
+    assert.equal(entry.getAttribute("skipped"), "NO");
+    assert.equal(entry.getElementsByTagName("BuildableReference")[0].getAttribute("BlueprintIdentifier"), id);
+    const interaction = read("Verification/UITests/BottomBarUITests.swift");
+    ordered(interaction, "app.launch()", "thenDragTo:", "drag(home, add)", "drag(home, ledgers)", "stats.press", "add.tap()");
 });
 
 test("Native navigation owns the subpages and tab transitions leave the glass bar mounted", () => {

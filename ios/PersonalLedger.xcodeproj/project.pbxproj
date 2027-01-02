@@ -33,6 +33,7 @@
 		2E2D7102833C863347DE9E87 /* StatsTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 095B5589F9DB7E87E5051C0C /* StatsTests.swift */; };
 		D46938031F75234C2DCFC64A /* HomeReview.json in Resources */ = {isa = PBXBuildFile; fileRef = 10B384A312B945AFB814F1B2 /* HomeReview.json */; };
 		9311747394FB2975C0CBCE13 /* ReviewImage.png in Resources */ = {isa = PBXBuildFile; fileRef = 6DA12773330C278B3F5BBEDD /* ReviewImage.png */; };
+		AC0000000000000000000001 /* BottomBarUITests.swift in Sources */ = {isa = PBXBuildFile; fileRef = AC0000000000000000000002 /* BottomBarUITests.swift */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXFileReference section */
@@ -65,6 +66,8 @@
 		095B5589F9DB7E87E5051C0C /* StatsTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LedgerUI/Tests/LedgerUITests/StatsTests.swift; sourceTree = SOURCE_ROOT; };
 		10B384A312B945AFB814F1B2 /* HomeReview.json */ = {isa = PBXFileReference; lastKnownFileType = text.json; path = LedgerUI/Tests/LedgerUITests/Resources/HomeReview.json; sourceTree = SOURCE_ROOT; };
 		6DA12773330C278B3F5BBEDD /* ReviewImage.png */ = {isa = PBXFileReference; lastKnownFileType = image.png; path = LedgerUI/Tests/LedgerUITests/Resources/ReviewImage.png; sourceTree = SOURCE_ROOT; };
+		AC0000000000000000000002 /* BottomBarUITests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Verification/UITests/BottomBarUITests.swift; sourceTree = SOURCE_ROOT; };
+		AC0000000000000000000003 /* LedgerGestureTests.xctest */ = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; includeInIndex = 0; path = LedgerGestureTests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
 /* End PBXFileReference section */
 
 /* Begin PBXFrameworksBuildPhase section */
@@ -82,6 +85,12 @@
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
+		AC0000000000000000000008 /* Frameworks */ = {
+			isa = PBXFrameworksBuildPhase;
+			buildActionMask = 2147483647;
+			files = ();
+			runOnlyForDeploymentPostprocessing = 0;
+		};
 /* End PBXFrameworksBuildPhase section */
 
 /* Begin PBXGroup section */
@@ -90,6 +99,7 @@
 			children = (
 				AA0000000000000000000005 /* NativeApp */,
 				A619C04D8A87AB070162A099 /* LedgerReviewTests */,
+				AC0000000000000000000002 /* BottomBarUITests.swift */,
 				FF0000000000000000000002 /* Assets.xcassets */,
 				FF0000000000000000000003 /* LaunchScreen.storyboard */,
 				AA0000000000000000000006 /* Products */,
@@ -107,7 +117,7 @@
 		};
 		AA0000000000000000000006 /* Products */ = {
 			isa = PBXGroup;
-			children = (FF0000000000000000000005 /* PersonalLedger.app */, 107B98BFC0398D8D4B562355 /* LedgerReviewTests.xctest */,);
+			children = (FF0000000000000000000005 /* PersonalLedger.app */, 107B98BFC0398D8D4B562355 /* LedgerReviewTests.xctest */, AC0000000000000000000003 /* LedgerGestureTests.xctest */,);
 			name = Products;
 			sourceTree = "<group>";
 		};
@@ -151,6 +161,13 @@
 			remoteGlobalIDString = AA0000000000000000000002;
 			remoteInfo = PersonalLedger;
 		};
+		AC0000000000000000000005 = {
+			isa = PBXContainerItemProxy;
+			containerPortal = AA0000000000000000000001 /* Project object */;
+			proxyType = 1;
+			remoteGlobalIDString = AA0000000000000000000002;
+			remoteInfo = PersonalLedger;
+		};
 /* End PBXContainerItemProxy section */
 
 /* Begin PBXTargetDependency section */
@@ -158,6 +175,11 @@
 			isa = PBXTargetDependency;
 			target = AA0000000000000000000002 /* PersonalLedger */;
 			targetProxy = D799BAE6088A90139B415FCC;
+		};
+		AC0000000000000000000006 = {
+			isa = PBXTargetDependency;
+			target = AA0000000000000000000002 /* PersonalLedger */;
+			targetProxy = AC0000000000000000000005;
 		};
 /* End PBXTargetDependency section */
 
@@ -189,6 +211,17 @@
 			productReference = 107B98BFC0398D8D4B562355 /* LedgerReviewTests.xctest */;
 			productType = "com.apple.product-type.bundle.unit-test";
 		};
+		AC0000000000000000000004 /* LedgerGestureTests */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = AC000000000000000000000A;
+			buildPhases = (AC0000000000000000000007 /* Sources */, AC0000000000000000000008 /* Frameworks */, AC0000000000000000000009 /* Resources */,);
+			buildRules = ();
+			dependencies = (AC0000000000000000000006 /* PBXTargetDependency */,);
+			name = LedgerGestureTests;
+			productName = LedgerGestureTests;
+			productReference = AC0000000000000000000003 /* LedgerGestureTests.xctest */;
+			productType = "com.apple.product-type.bundle.ui-testing";
+		};
 /* End PBXNativeTarget section */
 
 /* Begin PBXProject section */
@@ -205,7 +238,7 @@
 			productRefGroup = AA0000000000000000000006 /* Products */;
 			projectDirPath = "";
 			projectRoot = "";
-			targets = (AA0000000000000000000002 /* PersonalLedger */, A5F3492DACA77750D4FE93AE /* LedgerReviewTests */,);
+			targets = (AA0000000000000000000002 /* PersonalLedger */, A5F3492DACA77750D4FE93AE /* LedgerReviewTests */, AC0000000000000000000004 /* LedgerGestureTests */,);
 		};
 /* End PBXProject section */
 
@@ -226,6 +259,12 @@
 				D46938031F75234C2DCFC64A /* HomeReview.json in Resources */,
 				9311747394FB2975C0CBCE13 /* ReviewImage.png in Resources */,
 			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		AC0000000000000000000009 /* Resources */ = {
+			isa = PBXResourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = ();
 			runOnlyForDeploymentPostprocessing = 0;
 		};
 /* End PBXResourcesBuildPhase section */
@@ -263,6 +302,12 @@
 				D25F4814609CC652D93B06A1 /* ShortcutTests.swift in Sources */,
 				2E2D7102833C863347DE9E87 /* StatsTests.swift in Sources */,
 			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		AC0000000000000000000007 /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (AC0000000000000000000001 /* BottomBarUITests.swift in Sources */,);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
 /* End PBXSourcesBuildPhase section */
@@ -364,6 +409,30 @@
 			};
 			name = Release;
 		};
+		AC000000000000000000000B /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				GENERATE_INFOPLIST_FILE = YES;
+				PRODUCT_BUNDLE_IDENTIFIER = com.personal.ledger.pwa.gesturetests;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SUPPORTED_PLATFORMS = iphonesimulator;
+				TARGETED_DEVICE_FAMILY = "1,2";
+				TEST_TARGET_NAME = PersonalLedger;
+			};
+			name = Debug;
+		};
+		AC000000000000000000000C /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				GENERATE_INFOPLIST_FILE = YES;
+				PRODUCT_BUNDLE_IDENTIFIER = com.personal.ledger.pwa.gesturetests;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SUPPORTED_PLATFORMS = iphonesimulator;
+				TARGETED_DEVICE_FAMILY = "1,2";
+				TEST_TARGET_NAME = PersonalLedger;
+			};
+			name = Release;
+		};
 /* End XCBuildConfiguration section */
 
 /* Begin XCConfigurationList section */
@@ -388,6 +457,12 @@
 		5FB66943637FEB59E5652D81 = {
 			isa = XCConfigurationList;
 			buildConfigurations = (56D7A3D0DECDFB547443E8EF /* Debug */, A8EB1CEC37B008B01D225FA3 /* Release */,);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Debug;
+		};
+		AC000000000000000000000A = {
+			isa = XCConfigurationList;
+			buildConfigurations = (AC000000000000000000000B /* Debug */, AC000000000000000000000C /* Release */,);
 			defaultConfigurationIsVisible = 0;
 			defaultConfigurationName = Debug;
 		};

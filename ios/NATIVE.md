@@ -38,7 +38,7 @@
 
 ## 后续验收
 
-在 macOS 上用独立的空临时目录作为 `RUNNER_TEMP`，运行 `bash Verification/simulator.sh`。脚本仅创建并清理本次的独立模拟器。它在前台应用中执行所有 Swift 测试，通过后读取 `Tests.xcresult` 核对结果及 97 张 PNG。设备构建使用 `bash Verification/device.sh`。先用合成数据及独立测试安装，勿卸载或覆盖唯一的真实账本。
+在 macOS 上用独立的空临时目录作为 `RUNNER_TEMP`，运行 `bash Verification/simulator.sh`。脚本仅创建并清理本次的独立模拟器。应用内执行两个包的测试，独立的 `LedgerGestureTests` 通过 XCUITest 驱动首启、底栏拖动和菜单，通过后读取 `Tests.xcresult` 核对结果及 97 张 PNG。设备构建使用 `bash Verification/device.sh`。先用合成数据及独立测试安装，勿卸载或覆盖唯一的真实账本。
 
 - 核实侧载工具实际签出的应用标识、开发团队、应用标识前缀、钥匙串访问组及容器连续性。仅包名相同不能保证能读取原数据。
 - 分别测试全新安装、同签升级、签名不一致、锁屏、低存储、暂存中断、核对时退出、重新读取与激活后重启。检查首页账本、汇总金额、库存分配、分类、操作记录、聊天历史、待同步队列与图片可用性。
